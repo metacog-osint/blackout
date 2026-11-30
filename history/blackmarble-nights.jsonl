@@ -528,3 +528,7 @@
 {"city":"sanaa","date":"2026-11-28","mean":1.455,"clear":0.929,"pixels":9504,"product":"VJ146A2_NRT"}
 {"city":"tehran","date":"2026-11-28","mean":33.42,"clear":0.913,"pixels":11328,"product":"VJ146A2_NRT"}
 {"city":"yangon","date":"2026-11-28","mean":7.022,"clear":0.941,"pixels":9600,"product":"VJ146A2_NRT"}
+{"city":"caracas","date":"2026-11-29","mean":15.777,"clear":0.555,"pixels":9408,"product":"VJ146A2_NRT"}
+{"city":"havana","date":"2026-11-29","mean":2.652,"clear":0.459,"pixels":10080,"product":"VJ146A2_NRT"}
+{"city":"port-au-prince","date":"2026-11-29","mean":0.684,"clear":0.632,"pixels":9696,"product":"VJ146A2_NRT"}
+{"city":"san-juan","date":"2026-11-29","mean":17.916,"clear":0.466,"pixels":9792,"product":"VJ146A2_NRT"}
