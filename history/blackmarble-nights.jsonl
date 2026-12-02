@@ -574,3 +574,5 @@
 {"city":"tripoli","date":"2026-11-30","mean":42.834,"clear":0.016,"pixels":11040,"product":"VJ146A2_NRT"}
 {"city":"yangon","date":"2026-11-30","mean":5.631,"clear":0.96,"pixels":9600,"product":"VJ146A2_NRT"}
 {"city":"zaporizhzhia","date":"2026-11-30","mean":0.7,"clear":0.032,"pixels":13728,"product":"VJ146A2_NRT"}
+{"city":"havana","date":"2026-12-01","mean":3.634,"clear":0.166,"pixels":10080,"product":"VJ146A2_NRT"}
+{"city":"port-au-prince","date":"2026-12-01","mean":0.71,"clear":0.904,"pixels":9696,"product":"VJ146A2_NRT"}
