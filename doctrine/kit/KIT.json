@@ -1,6 +1,6 @@
 {
   "kit": "tic-doctrine",
-  "version": "0.6.20",
+  "version": "0.6.21",
   "files": {
     "tic.py": "1fcabda0773e35b4b3f92e8fcef6698dae063928a90ef3f196d0ea2e5830f291",
     "vocab/actors.json": "7e74fbdd51641ee798480285f341329fc97216da0cb1f68a40d6ea46ef809193",
@@ -18,13 +18,13 @@
     "geo/points.json": "369b66ee628c6753d43b114770875cb27a2008da200b58bf76932a50b3cff994",
     "geo/seas.json": "c4c7befdf0d997428f79a30a92cd3e1570c626a9cd6476f59439d3bf8d3eaad3",
     "geo/subdivisions.json": "f2bf0186fdbf45563427e2163190f13c85476377e891c09c55d9f56864dc1ecf",
-    "python/tic_doctrine/__init__.py": "0d2c2995fa9d30bda60f82fc57fc091b9d49279b1ca1400e4d5937a4a0cb68a0",
+    "python/tic_doctrine/__init__.py": "cfd8363c6c5742904c60d2f168c79a59946500194b9b918d35d0ebc1314069ca",
     "python/tic_doctrine/confidence.py": "b207b867af218123a2251f6ca5d185cfe54638cf379bd71bfb8cf53740e286f4",
     "python/tic_doctrine/contract.py": "13af47892e4e5c4a7cc34c26b2444146e4c3b052385f6d0f48546cba1f655b85",
     "python/tic_doctrine/geo.py": "be1aab9bf4b16a69c881073886bc7a6520b03d346076ef007bea48415d03c163",
     "python/tic_doctrine/guard.py": "abad57a602e317c3de1311e3a3d8b0f56c86f80129dc761d376e9cc7ed69ffbd",
     "python/tic_doctrine/health.py": "c3baddb139b0693c7601dd5287b039ec826a1dbb3104b3055d56f2c94a8cbe50",
-    "python/tic_doctrine/history.py": "e3582a0fbf3ffd127e260b73e69cab7a76592905c76fea3fc43615b66ddf28db",
+    "python/tic_doctrine/history.py": "7a4dbc84c4a27205dddaaa39cec2144f09879aefe5c84e3a7bb59aad5d5bdc85",
     "python/tic_doctrine/ladder.py": "70b6e01af38c6a902ab032c81e5edd3836a8d837352226bd91d4699586e543c2",
     "python/tic_doctrine/likelihood.py": "fc8c62ff0d8558169b7cbec470e969f5543a2253a78e8159a26968e55a49baff",
     "python/tic_doctrine/lint.py": "6fdb63fb7668fc43763c9c6e3f6d5d55b95f41d9a3d2dbdafe5a44b257047984",
@@ -41,6 +41,6 @@
     "docs/language-key.md": "8dafebd7a7bfc0013fc5025fb071e1317afa0ebdeff4385a1d88d83cbf7979ac",
     "docs/sources-and-withholding.md": "a496c66b68700450facf9d65008b35d5b5a3e72f495b8c9fa886c325fdb767cf",
     "LICENSE": "e2fcdaa349fa37ea67fca3787f04878a0579a8fcdcc7f5db615fe15d3f5cf6d7",
-    "README.md": "b62c247c8b7a5bc821356debd724e8d6bf411b43ec8bb23114b33342ac7a4e83"
+    "README.md": "ca9cf4e59c70fbf5a13bb278e725639845df7f20235a721862c49a61b6953ab4"
   }
 }

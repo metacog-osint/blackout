@@ -253,6 +253,12 @@ def lanes_ok(health: dict) -> set:
             and (v.get("state") is None or v.get("state") in READ_STATES)}
 
 
+def _unfilled(item: dict) -> dict:
+    """The item without last_change and last_change_at."""
+    props = {k: v for k, v in (item.get("properties") or {}).items() if k not in ("last_change", "last_change_at")}
+    return {**item, "properties": props}
+
+
 def update(state: dict, feed: dict, health: dict | None, now: datetime, caught: list | None = None, *,
            ok: set | None = None, lane_of=lane, volatile: tuple = VOLATILE,
            reading_key: str | None = None, edits: bool = False) -> tuple[dict, list]:
@@ -309,6 +315,8 @@ def update(state: dict, feed: dict, health: dict | None, now: datetime, caught: 
         status = [p.get(k) for k in STATUS_KEYS]
         moved = status != e.get("status")
         before = e.get("item")
+        if before and p.get("last_change") is None:      # filled into the stored item after the last run (fill),
+            before = _unfilled(before)                   # so its absence from a fresh build is not an edit
         edited = fp != (fingerprint(before, volatile) if before else e.get("hash"))
         e.update({"last_seen": at, "item": f, "hash": fp})
         if edited:
