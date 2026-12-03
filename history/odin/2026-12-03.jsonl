@@ -1065,3 +1065,283 @@
 {"kind":"county","read_at":"2026-12-03T13:49:43Z","fips":"50011","state":"VT","meters":1,"utilities":[["VERMONT ELECTRIC COOPERATIVE, INC","19791"]]}
 {"kind":"county","read_at":"2026-12-03T13:49:43Z","fips":"53051","state":"WA","meters":1,"utilities":[["PUD No 1 of Pend Oreille County","14653"]]}
 {"kind":"county","read_at":"2026-12-03T13:49:43Z","fips":"54033","state":"WV","meters":1,"utilities":[["MONONGAHELA POWER CO","12796"]]}
+{"kind":"run","read_at":"2026-12-03T17:49:07Z","meters":24474,"counties":279,"unplaced":0,"coverage":{"utilities":159,"by_resolution":{"COUNTY":133,"POINT":11,"ZIP":10,"POLYGON":4,"H3":1},"with_error":8,"stale":14,"stale_hours":6,"with_outages":98,"outages_not_in_county_view":[]}}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41047","state":"OR","meters":5529,"utilities":[["CONSUMERS POWER, INC","4743"],["PACIFICORP","14354"],["PORTLAND GENERAL ELECTRIC CO","15248"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"48201","state":"TX","meters":5329,"utilities":[["CENTERPOINT ENERGY","8901"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06037","state":"CA","meters":1798,"utilities":[["SOUTHERN CALIFORNIA EDISON CO","17609"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06111","state":"CA","meters":1042,"utilities":[["SOUTHERN CALIFORNIA EDISON CO","17609"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06107","state":"CA","meters":942,"utilities":[["SOUTHERN CALIFORNIA EDISON CO","17609"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06059","state":"CA","meters":919,"utilities":[["SOUTHERN CALIFORNIA EDISON CO","17609"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53051","state":"WA","meters":912,"utilities":[["PUD No 1 of Pend Oreille County","14653"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06071","state":"CA","meters":778,"utilities":[["SOUTHERN CALIFORNIA EDISON CO","17609"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"19103","state":"IA","meters":562,"utilities":[["MIDAMERICAN ENERGY CO","12341"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08007","state":"CO","meters":451,"utilities":[["LA PLATA ELECTRIC ASSN, INC","10539"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06065","state":"CA","meters":407,"utilities":[["SOUTHERN CALIFORNIA EDISON CO","17609"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53067","state":"WA","meters":389,"utilities":[["Puget Sound Energy Inc","15500"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"48157","state":"TX","meters":295,"utilities":[["CENTERPOINT ENERGY","8901"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39155","state":"OH","meters":288,"utilities":[["OHIO EDISON CO","13998"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"49035","state":"UT","meters":278,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"49011","state":"UT","meters":270,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08059","state":"CO","meters":234,"utilities":[["INTERMOUNTAIN RURAL ELEC ASSN","9336"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"49039","state":"UT","meters":147,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39151","state":"OH","meters":143,"utilities":[["OHIO EDISON CO","13998"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42039","state":"PA","meters":137,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36021","state":"NY","meters":136,"utilities":[["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36009","state":"NY","meters":131,"utilities":[["NATIONAL GRID","13573"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41033","state":"OR","meters":91,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06029","state":"CA","meters":90,"utilities":[["SOUTHERN CALIFORNIA EDISON CO","17609"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"04017","state":"AZ","meters":86,"utilities":[["ARIZONA PUBLIC SERVICE CO","803"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"48339","state":"TX","meters":78,"utilities":[["CENTERPOINT ENERGY","8901"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42033","state":"PA","meters":77,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36075","state":"NY","meters":70,"utilities":[["NATIONAL GRID","13573"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"25009","state":"MA","meters":69,"utilities":[["NATIONAL GRID","11804"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42011","state":"PA","meters":69,"utilities":[["METROPOLITAN EDISON CO","12390"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36001","state":"NY","meters":65,"utilities":[["NATIONAL GRID","13573"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47155","state":"TN","meters":65,"utilities":[["KNOXVILLE UTILITIES BOARD","10421"],["CITY OF NEWPORT","13550"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08069","state":"CO","meters":64,"utilities":[["POUDRE VALLEY REA, INC","15257"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47037","state":"TN","meters":64,"utilities":[["NASHVILLE ELECTRIC SERVICE","13216"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41029","state":"OR","meters":58,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"45021","state":"SC","meters":55,"utilities":[["CITY OF GAFFNEY - (SC)","6894"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06083","state":"CA","meters":51,"utilities":[["SOUTHERN CALIFORNIA EDISON CO","17609"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08039","state":"CO","meters":49,"utilities":[["INTERMOUNTAIN RURAL ELEC ASSN","9336"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"25027","state":"MA","meters":49,"utilities":[["NATIONAL GRID","11804"],["UNITIL ENERGY SYSTEMS","24590"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27001","state":"MN","meters":48,"utilities":[["MILLE LACS ENERGY COOPERATIVE","12546"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08107","state":"CO","meters":47,"utilities":[["YAMPA VALLEY ELECTRIC ASSN INC","21081"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"16019","state":"ID","meters":46,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53057","state":"WA","meters":45,"utilities":[["Puget Sound Energy Inc","15500"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42095","state":"PA","meters":43,"utilities":[["METROPOLITAN EDISON CO","12390"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06093","state":"CA","meters":42,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"56043","state":"WY","meters":42,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"54061","state":"WV","meters":39,"utilities":[["MONONGAHELA POWER CO","12796"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53055","state":"WA","meters":38,"utilities":[["ORCAS POWER & LIGHT COOP","14170"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"22033","state":"LA","meters":37,"utilities":[["DIXIE ELECTRIC MEMBERSHIP CORP","5202"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53073","state":"WA","meters":37,"utilities":[["Puget Sound Energy Inc","15500"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08035","state":"CO","meters":36,"utilities":[["INTERMOUNTAIN RURAL ELEC ASSN","9336"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41067","state":"OR","meters":36,"utilities":[["PORTLAND GENERAL ELECTRIC CO","15248"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"21125","state":"KY","meters":35,"utilities":[["JACKSON ENERGY COOP CORP - (KY)","9575"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08049","state":"CO","meters":34,"utilities":[["YAMPA VALLEY ELECTRIC ASSN INC","21081"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27061","state":"MN","meters":34,"utilities":[["LAKE COUNTRY POWER","10697"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"49045","state":"UT","meters":32,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"34037","state":"NJ","meters":31,"utilities":[["JERSEY CENTRAL POWER & LT CO","9726"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"16051","state":"ID","meters":30,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"50019","state":"VT","meters":30,"utilities":[["VERMONT ELECTRIC COOPERATIVE, INC","19791"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42125","state":"PA","meters":29,"utilities":[["WEST PENN POWER COMPANY","20387"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36067","state":"NY","meters":28,"utilities":[["NATIONAL GRID","13573"],["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36069","state":"NY","meters":28,"utilities":[["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27053","state":"MN","meters":27,"utilities":[["WRIGHT-HENNEPIN COOP ELEC ASSN","20996"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42031","state":"PA","meters":27,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"],["WEST PENN POWER COMPANY","20387"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"04012","state":"AZ","meters":26,"utilities":[["ARIZONA PUBLIC SERVICE CO","803"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"15003","state":"HI","meters":26,"utilities":[["HAWAIIAN ELECTRIC CO INC","19547"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39035","state":"OH","meters":26,"utilities":[["CLEVELAND ELECTRIC ILLUM CO","3755"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08093","state":"CO","meters":24,"utilities":[["INTERMOUNTAIN RURAL ELEC ASSN","9336"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53077","state":"WA","meters":24,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"54065","state":"WV","meters":24,"utilities":[["THE POTOMAC EDISON COMPANY","15263"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08037","state":"CO","meters":22,"utilities":[["YAMPA VALLEY ELECTRIC ASSN INC","21081"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"26015","state":"MI","meters":22,"utilities":[["CONSUMERS ENERGY CO","4254"],["GREAT LAKES ENERGY COOP","38084"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"30063","state":"MT","meters":22,"utilities":[["MISSOULA ELECTRIC COOP, INC","12692"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08067","state":"CO","meters":21,"utilities":[["LA PLATA ELECTRIC ASSN, INC","10539"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"20079","state":"KS","meters":21,"utilities":[["EVERGY METRO","10000"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"20091","state":"KS","meters":21,"utilities":[["EVERGY METRO","10000"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06019","state":"CA","meters":20,"utilities":[["SOUTHERN CALIFORNIA EDISON CO","17609"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08097","state":"CO","meters":20,"utilities":[["Holy Cross Electric Assn, Inc","8773"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"34029","state":"NJ","meters":20,"utilities":[["JERSEY CENTRAL POWER & LT CO","9726"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39077","state":"OH","meters":20,"utilities":[["OHIO EDISON CO","13998"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"04027","state":"AZ","meters":19,"utilities":[["ARIZONA PUBLIC SERVICE CO","803"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"10005","state":"DE","meters":19,"utilities":[["DELAWARE ELECTRIC COOPERATIVE","5070"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"15009","state":"HI","meters":19,"utilities":[["HAWAIIAN ELECTRIC CO INC","19547"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"34019","state":"NJ","meters":19,"utilities":[["JERSEY CENTRAL POWER & LT CO","9726"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"49049","state":"UT","meters":19,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53013","state":"WA","meters":19,"utilities":[["COLUMBIA RURAL ELEC ASSN, INC","4041"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"56005","state":"WY","meters":19,"utilities":[["POWDER RIVER ENERGY CORP","19156"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47093","state":"TN","meters":18,"utilities":[["KNOXVILLE UTILITIES BOARD","10421"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"48039","state":"TX","meters":18,"utilities":[["CENTERPOINT ENERGY","8901"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47147","state":"TN","meters":17,"utilities":[["CUMBERLAND ELEC MEMBER CORP","4624"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"16017","state":"ID","meters":16,"utilities":[["NORTHERN LIGHTS, INC","13758"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"21237","state":"KY","meters":16,"utilities":[["LICKING VALLEY RURAL E C C","11011"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42133","state":"PA","meters":16,"utilities":[["METROPOLITAN EDISON CO","12390"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53033","state":"WA","meters":16,"utilities":[["CITY OF SEATTLE - (WA)","16868"],["Puget Sound Energy Inc","15500"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"26009","state":"MI","meters":15,"utilities":[["GREAT LAKES ENERGY COOP","38084"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41051","state":"OR","meters":15,"utilities":[["PACIFICORP","14354"],["PORTLAND GENERAL ELECTRIC CO","15248"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37133","state":"NC","meters":14,"utilities":[["JONES-ONSLOW ELEC MEMBER CORP","9837"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42013","state":"PA","meters":14,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"49057","state":"UT","meters":14,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"20073","state":"KS","meters":13,"utilities":[["EVERGY METRO","10000"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"20103","state":"KS","meters":13,"utilities":[["EVERGY METRO","10000"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36017","state":"NY","meters":13,"utilities":[["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"26135","state":"MI","meters":12,"utilities":[["GREAT LAKES ENERGY COOP","38084"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36027","state":"NY","meters":12,"utilities":[["CENTRAL HUDSON GAS & ELEC CORP","3249"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53031","state":"WA","meters":12,"utilities":[["PUD No 1 of Jefferson County","59013"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27137","state":"MN","meters":11,"utilities":[["LAKE COUNTRY POWER","10697"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"34041","state":"NJ","meters":11,"utilities":[["JERSEY CENTRAL POWER & LT CO","9726"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37031","state":"NC","meters":11,"utilities":[["CARTERET-CRAVEN EL MEMBER CORP","3107"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41005","state":"OR","meters":11,"utilities":[["PORTLAND GENERAL ELECTRIC CO","15248"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"17161","state":"IL","meters":10,"utilities":[["MIDAMERICAN ENERGY CO","12341"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"29095","state":"MO","meters":10,"utilities":[["EVERGY METRO","10000"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"16041","state":"ID","meters":9,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"26123","state":"MI","meters":9,"utilities":[["GREAT LAKES ENERGY COOP","38084"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36039","state":"NY","meters":9,"utilities":[["CENTRAL HUDSON GAS & ELEC CORP","3249"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39095","state":"OH","meters":9,"utilities":[["THE TOLEDO EDISON CO","18997"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39159","state":"OH","meters":9,"utilities":[["OHIO EDISON CO","13998"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53015","state":"WA","meters":9,"utilities":[["PUD NO 1 OF COWLITZ COUNTY","4442"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"04019","state":"AZ","meters":8,"utilities":[["TRICO ELECTRIC COOPERATIVE INC","19189"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"06051","state":"CA","meters":8,"utilities":[["SOUTHERN CALIFORNIA EDISON CO","17609"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"19163","state":"IA","meters":8,"utilities":[["MIDAMERICAN ENERGY CO","12341"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36111","state":"NY","meters":8,"utilities":[["CENTRAL HUDSON GAS & ELEC CORP","3249"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39123","state":"OH","meters":8,"utilities":[["THE TOLEDO EDISON CO","18997"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42123","state":"PA","meters":8,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"21129","state":"KY","meters":7,"utilities":[["JACKSON ENERGY COOP CORP - (KY)","9575"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"24021","state":"MD","meters":7,"utilities":[["THE POTOMAC EDISON COMPANY","15263"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"26137","state":"MI","meters":7,"utilities":[["GREAT LAKES ENERGY COOP","38084"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27145","state":"MN","meters":7,"utilities":[["STEARNS COOPERATIVE ELEC ASSN","18019"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"34025","state":"NJ","meters":7,"utilities":[["JERSEY CENTRAL POWER & LT CO","9726"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36079","state":"NY","meters":7,"utilities":[["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39093","state":"OH","meters":7,"utilities":[["OHIO EDISON CO","13998"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42009","state":"PA","meters":7,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42021","state":"PA","meters":7,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"24013","state":"MD","meters":6,"utilities":[["THE POTOMAC EDISON COMPANY","15263"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"24031","state":"MD","meters":6,"utilities":[["THE POTOMAC EDISON COMPANY","15263"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"25017","state":"MA","meters":6,"utilities":[["NATIONAL GRID","11804"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"33013","state":"NH","meters":6,"utilities":[["UNITIL ENERGY SYSTEMS","24590"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39085","state":"OH","meters":6,"utilities":[["CLEVELAND ELECTRIC ILLUM CO","3755"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41059","state":"OR","meters":6,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42027","state":"PA","meters":6,"utilities":[["WEST PENN POWER COMPANY","20387"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47029","state":"TN","meters":6,"utilities":[["CITY OF NEWPORT","13550"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"51193","state":"VA","meters":6,"utilities":[["NORTHERN NECK ELEC COOP, INC","13762"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"19093","state":"IA","meters":5,"utilities":[["MIDAMERICAN ENERGY CO","12341"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"21197","state":"KY","meters":5,"utilities":[["LICKING VALLEY RURAL E C C","11011"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"26079","state":"MI","meters":5,"utilities":[["GREAT LAKES ENERGY COOP","38084"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27047","state":"MN","meters":5,"utilities":[["FREEBORN-MOWER COOP SERVICES","6782"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37085","state":"NC","meters":5,"utilities":[["SOUTH RIVER ELEC MEMBER CORP","17572"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37087","state":"NC","meters":5,"utilities":[["HAYWOOD ELECTRIC MEMBER CORP","8333"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41017","state":"OR","meters":5,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"48167","state":"TX","meters":5,"utilities":[["CENTERPOINT ENERGY","8901"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53005","state":"WA","meters":5,"utilities":[["PUD No 1 of Benton County","1579"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08013","state":"CO","meters":4,"utilities":[["UNITED POWER, INC","19499"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"12131","state":"FL","meters":4,"utilities":[["CHOCTAWHATCHE ELEC COOP, INC","3502"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"19153","state":"IA","meters":4,"utilities":[["MIDAMERICAN ENERGY CO","12341"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27131","state":"MN","meters":4,"utilities":[["MINNESOTA VALLEY ELECTRIC COOP","12651"],["STEELE-WASECA COOPERATIVE ELECTRIC","18047"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36053","state":"NY","meters":4,"utilities":[["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36093","state":"NY","meters":4,"utilities":[["NATIONAL GRID","13573"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37051","state":"NC","meters":4,"utilities":[["LUMBEE RIVER ELEC MEMBER CORP","11291"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37055","state":"NC","meters":4,"utilities":[["CAPE HATTERAS ELEC MEMBER CORP","2982"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41019","state":"OR","meters":4,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42111","state":"PA","meters":4,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"54067","state":"WV","meters":4,"utilities":[["MONONGAHELA POWER CO","12796"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08001","state":"CO","meters":3,"utilities":[["UNITED POWER, INC","19499"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"20125","state":"KS","meters":3,"utilities":[["EVERGY METRO","10000"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"21175","state":"KY","meters":3,"utilities":[["LICKING VALLEY RURAL E C C","11011"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"22037","state":"LA","meters":3,"utilities":[["DIXIE ELECTRIC MEMBERSHIP CORP","5202"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27111","state":"MN","meters":3,"utilities":[["LAKE REGION ELECTRIC COOPERATIVE - (MN)","10618"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"28109","state":"MS","meters":3,"utilities":[["COAST ELECTRIC POWER ASSN","3841"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"34023","state":"NJ","meters":3,"utilities":[["JERSEY CENTRAL POWER & LT CO","9726"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36083","state":"NY","meters":3,"utilities":[["NATIONAL GRID","13573"],["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36095","state":"NY","meters":3,"utilities":[["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36107","state":"NY","meters":3,"utilities":[["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37153","state":"NC","meters":3,"utilities":[["PEE DEE ELECTRIC MEMBER CORP","14717"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41043","state":"OR","meters":3,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42017","state":"PA","meters":3,"utilities":[["METROPOLITAN EDISON CO","12390"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42055","state":"PA","meters":3,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08019","state":"CO","meters":2,"utilities":[["INTERMOUNTAIN RURAL ELEC ASSN","9336"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08081","state":"CO","meters":2,"utilities":[["YAMPA VALLEY ELECTRIC ASSN INC","21081"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"17021","state":"IL","meters":2,"utilities":[["SHELBY ELECTRIC COOP, INC","17040"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"25019","state":"MA","meters":2,"utilities":[["NATIONAL GRID","11804"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"26133","state":"MI","meters":2,"utilities":[["GREAT LAKES ENERGY COOP","38084"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27065","state":"MN","meters":2,"utilities":[["EAST CENTRAL ENERGY","5574"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27103","state":"MN","meters":2,"utilities":[["BENCO ELECTRIC COOPERATIVE","1884"],["RENVILLE-SIBLEY COOP PWR ASSN","15845"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27109","state":"MN","meters":2,"utilities":[["PEOPLE'S COOPERATIVE SERVICES","14468"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27115","state":"MN","meters":2,"utilities":[["EAST CENTRAL ENERGY","5574"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27119","state":"MN","meters":2,"utilities":[["WILD RICE ELECTRIC COOP, INC","20639"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27171","state":"MN","meters":2,"utilities":[["WRIGHT-HENNEPIN COOP ELEC ASSN","20996"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37035","state":"NC","meters":2,"utilities":[["ENERGYUNITED ELEC MEMBER CORP","21632"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37065","state":"NC","meters":2,"utilities":[["EDGECOMBE-MARTIN COUNTY E M C","5656"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37097","state":"NC","meters":2,"utilities":[["ENERGYUNITED ELEC MEMBER CORP","21632"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37111","state":"NC","meters":2,"utilities":[["RUTHERFORD ELEC MEMBER CORP","16496"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39103","state":"OH","meters":2,"utilities":[["OHIO EDISON CO","13998"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41003","state":"OR","meters":2,"utilities":[["CONSUMERS POWER, INC","4743"],["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41071","state":"OR","meters":2,"utilities":[["PORTLAND GENERAL ELECTRIC CO","15248"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42049","state":"PA","meters":2,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42121","state":"PA","meters":2,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"46011","state":"SD","meters":2,"utilities":[["SIOUX VALLEY SW ELEC COOP","17267"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47041","state":"TN","meters":2,"utilities":[["MIDDLE TENNESSEE E M C","12470"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47073","state":"TN","meters":2,"utilities":[["HOLSTON ELECTRIC COOP, INC","8764"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47187","state":"TN","meters":2,"utilities":[["MIDDLE TENNESSEE E M C","12470"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"48071","state":"TX","meters":2,"utilities":[["CENTERPOINT ENERGY","8901"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"48481","state":"TX","meters":2,"utilities":[["CENTERPOINT ENERGY","8901"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"49043","state":"UT","meters":2,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"54003","state":"WV","meters":2,"utilities":[["THE POTOMAC EDISON COMPANY","15263"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"54083","state":"WV","meters":2,"utilities":[["MONONGAHELA POWER CO","12796"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"54107","state":"WV","meters":2,"utilities":[["MONONGAHELA POWER CO","12796"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"56013","state":"WY","meters":2,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"56037","state":"WY","meters":2,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08005","state":"CO","meters":1,"utilities":[["INTERMOUNTAIN RURAL ELEC ASSN","9336"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"08123","state":"CO","meters":1,"utilities":[["POUDRE VALLEY REA, INC","15257"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"12091","state":"FL","meters":1,"utilities":[["CHOCTAWHATCHE ELEC COOP, INC","3502"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"16029","state":"ID","meters":1,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"16065","state":"ID","meters":1,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"18119","state":"IN","meters":1,"utilities":[["SOUTH CENTRAL INDIANA REMC","12929"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"19155","state":"IA","meters":1,"utilities":[["MIDAMERICAN ENERGY CO","12341"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"20001","state":"KS","meters":1,"utilities":[["EVERGY METRO","10000"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"20055","state":"KS","meters":1,"utilities":[["VICTORY ELECTRIC COOP ASSN INC","19820"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"20057","state":"KS","meters":1,"utilities":[["VICTORY ELECTRIC COOP ASSN INC","19820"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"20173","state":"KS","meters":1,"utilities":[["EVERGY METRO","10000"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"21025","state":"KY","meters":1,"utilities":[["LICKING VALLEY RURAL E C C","11011"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"21065","state":"KY","meters":1,"utilities":[["LICKING VALLEY RURAL E C C","11011"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"24001","state":"MD","meters":1,"utilities":[["THE POTOMAC EDISON COMPANY","15263"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"24023","state":"MD","meters":1,"utilities":[["THE POTOMAC EDISON COMPANY","15263"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"24027","state":"MD","meters":1,"utilities":[["THE POTOMAC EDISON COMPANY","15263"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"24043","state":"MD","meters":1,"utilities":[["THE POTOMAC EDISON COMPANY","15263"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"25003","state":"MA","meters":1,"utilities":[["NATIONAL GRID","11804"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"25011","state":"MA","meters":1,"utilities":[["NATIONAL GRID","11804"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27009","state":"MN","meters":1,"utilities":[["EAST CENTRAL ENERGY","5574"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27025","state":"MN","meters":1,"utilities":[["EAST CENTRAL ENERGY","5574"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27057","state":"MN","meters":1,"utilities":[["BELTRAMI ELECTRIC COOP, INC","1529"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27147","state":"MN","meters":1,"utilities":[["STEELE-WASECA COOPERATIVE ELECTRIC","18047"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"27161","state":"MN","meters":1,"utilities":[["STEELE-WASECA COOPERATIVE ELECTRIC","18047"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"28047","state":"MS","meters":1,"utilities":[["COAST ELECTRIC POWER ASSN","3841"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"33015","state":"NH","meters":1,"utilities":[["UNITIL ENERGY SYSTEMS","24590"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"35031","state":"NM","meters":1,"utilities":[["CONTINENTAL DIVIDE EL COOP INC","4265"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"35039","state":"NM","meters":1,"utilities":[["LA PLATA ELECTRIC ASSN, INC","10539"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36035","state":"NY","meters":1,"utilities":[["NATIONAL GRID","13573"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36045","state":"NY","meters":1,"utilities":[["NATIONAL GRID","13573"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36055","state":"NY","meters":1,"utilities":[["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36071","state":"NY","meters":1,"utilities":[["CENTRAL HUDSON GAS & ELEC CORP","3249"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36101","state":"NY","meters":1,"utilities":[["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36113","state":"NY","meters":1,"utilities":[["NATIONAL GRID","13573"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"36117","state":"NY","meters":1,"utilities":[["AVANGRID","14349"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37025","state":"NC","meters":1,"utilities":[["ENERGYUNITED ELEC MEMBER CORP","21632"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37091","state":"NC","meters":1,"utilities":[["ROANOKE ELECTRIC MEMBER CORP","16101"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37115","state":"NC","meters":1,"utilities":[["FRENCH BROAD ELEC MEMBER CORP","6784"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37151","state":"NC","meters":1,"utilities":[["RANDOLPH ELECTRIC MEMBER CORP","15671"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"37199","state":"NC","meters":1,"utilities":[["FRENCH BROAD ELEC MEMBER CORP","6784"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39023","state":"OH","meters":1,"utilities":[["OHIO EDISON CO","13998"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39099","state":"OH","meters":1,"utilities":[["OHIO EDISON CO","13998"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39133","state":"OH","meters":1,"utilities":[["OHIO EDISON CO","13998"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39153","state":"OH","meters":1,"utilities":[["OHIO EDISON CO","13998"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"39173","state":"OH","meters":1,"utilities":[["THE TOLEDO EDISON CO","18997"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"41063","state":"OR","meters":1,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42003","state":"PA","meters":1,"utilities":[["DUQUESNE LIGHT CO","5487"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42015","state":"PA","meters":1,"utilities":[["PENNSYLVANIA ELECTRIC CO","14711"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42051","state":"PA","meters":1,"utilities":[["WEST PENN POWER COMPANY","20387"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42059","state":"PA","meters":1,"utilities":[["WEST PENN POWER COMPANY","20387"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42075","state":"PA","meters":1,"utilities":[["METROPOLITAN EDISON CO","12390"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42085","state":"PA","meters":1,"utilities":[["PENNSYLVANIA POWER CO","14716"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42089","state":"PA","meters":1,"utilities":[["METROPOLITAN EDISON CO","12390"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"42103","state":"PA","meters":1,"utilities":[["METROPOLITAN EDISON CO","12390"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"46079","state":"SD","meters":1,"utilities":[["SIOUX VALLEY SW ELEC COOP","17267"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"46101","state":"SD","meters":1,"utilities":[["SIOUX VALLEY SW ELEC COOP","17267"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47005","state":"TN","meters":1,"utilities":[["BENTON COUNTY","1578"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47055","state":"TN","meters":1,"utilities":[["CITY OF PULASKI - (TN)","15507"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47099","state":"TN","meters":1,"utilities":[["CITY OF LAWRENCEBURG","10799"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47125","state":"TN","meters":1,"utilities":[["CUMBERLAND ELEC MEMBER CORP","4624"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47149","state":"TN","meters":1,"utilities":[["MIDDLE TENNESSEE E M C","12470"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"47189","state":"TN","meters":1,"utilities":[["MIDDLE TENNESSEE E M C","12470"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"48085","state":"TX","meters":1,"utilities":[["GRAYSON-COLLIN ELEC COOP, INC","7559"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"49019","state":"UT","meters":1,"utilities":[["PACIFICORP","14354"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53029","state":"WA","meters":1,"utilities":[["Puget Sound Energy Inc","15500"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53035","state":"WA","meters":1,"utilities":[["Puget Sound Energy Inc","15500"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53037","state":"WA","meters":1,"utilities":[["Puget Sound Energy Inc","15500"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"53045","state":"WA","meters":1,"utilities":[["PUD NO 3 OF MASON COUNTY","15419"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"54025","state":"WV","meters":1,"utilities":[["MONONGAHELA POWER CO","12796"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"54031","state":"WV","meters":1,"utilities":[["THE POTOMAC EDISON COMPANY","15263"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"55031","state":"WI","meters":1,"utilities":[["EAST CENTRAL ENERGY","5574"]]}
+{"kind":"county","read_at":"2026-12-03T17:49:07Z","fips":"56019","state":"WY","meters":1,"utilities":[["POWDER RIVER ENERGY CORP","19156"]]}
