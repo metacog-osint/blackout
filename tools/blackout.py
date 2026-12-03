@@ -837,16 +837,16 @@ def log_history(root: Path = ROOT) -> int:
     now = history.run_time(built)
     caught = feed.resolved_features(snap)
     lines = history.run(built, root / "history", now, built.get("health"), caught=caught,
-                        lane_of=history.mapped_lane({}), fill=True)
+                        lane_of=history.mapped_lane({}), fill=True, edits=True)
     compact = {"ensure_ascii": False, "separators": (",", ":")}
     feed_path.write_text(json.dumps(built, **compact), encoding="utf-8", newline="\n")
     state = history.load_state(root / "history")
     ended = history.ended_collection(root / "history", state, now, history.ENDED_DAYS, built.get("program"))
     (root / "site" / "data" / "ended.geojson").write_text(json.dumps(ended, **compact), encoding="utf-8",
                                                           newline="\n")
-    n = {c: sum(1 for x in lines if x["change"] == c) for c in ("new", "changed", "ended")}
+    n = {c: sum(1 for x in lines if x["change"] == c) for c in ("new", "changed", "edited", "ended")}
     between = sum(1 for x in lines if x["change"] == "ended" and x.get("seen_live") is False)
-    print(f"history: {n['new']} new, {n['changed']} changed, {n['ended']} ended ({between} resolved between runs); "
+    print(f"history: {n['new']} new, {n['changed']} changed, {n['edited']} edited, {n['ended']} ended ({between} resolved between runs); "
           f"{len(state.get('open') or {})} open; {len(ended['features'])} ended in the last {history.ENDED_DAYS} days")
     return 0
 
