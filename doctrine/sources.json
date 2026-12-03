@@ -68,7 +68,7 @@
     {
       "id": "starlink-statuspage",
       "name": "starlink.statuspage.io (Atlassian Statuspage; operator unverified, one incident in its history, April 2022)",
-      "url": "https://starlink.statuspage.io/api/v2/summary.json",
+      "url": "https://starlink.statuspage.io/history.rss",
       "licence": "No licence stated; Blackout republishes only the incident name, times and a link",
       "use": "ingest",
       "grade": "F6",

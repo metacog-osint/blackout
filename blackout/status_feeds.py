@@ -14,9 +14,10 @@ assesses a cause from it. Shapes checked against real responses (tests/fixtures/
              after that day's Microsoft 365 outage reached no feed Blackout read). One current post; Status
              "Available" when nothing is posted. Microsoft uses the page for issues that stop admins reaching their
              tenant's Service health, so smaller incidents never appear here. api/posts/m365Consumer answers 501.
-  Starlink   starlink.statuspage.io/api/v2/summary.json (Atlassian Statuspage v2; "incidents" holds only unresolved
-             ones). Who runs this page is unverified: its whole history holds one incident (April 2022), so it
-             missed Starlink's global outage of 24 Jul 2025. Its silence means nothing; AS14593 on IODA is the check.
+  Starlink   starlink.statuspage.io/history.rss (from 3 Dec 2026; robots.txt disallows /api/, which it read until
+             then), read like GitHub's. Its updates are timed in US Eastern (EDT, EST). Who runs this page is
+             unverified: its whole history holds one incident (April 2022), so it missed Starlink's global outage of
+             24 Jul 2025. Its silence means nothing; AS14593 on IODA is the check.
 
 Added 13 Nov 2026 (after the Microsoft 365 outage of 12 Nov and Apple's iCloud outage of 10 Nov reached no feed
 Blackout read):
@@ -86,9 +87,9 @@ record, so the RESOLVED parsers also return those that ended in the last RECENT_
 the history step logs them (the kit's `caught` items). Most come from the body already read. Two feeds need a second
 request: Cloudflare's api/v2/incidents.json (its robots.txt allows every path, read 27 Nov 2026) and Slack's
 api/v2.0.0/history (robots.txt disallows nothing; same documented Status API). Azure lists only current incidents,
-Microsoft 365 gives each post update a new id (a closed post would be logged as a second incident), and the
-Starlink page's robots.txt disallows /api/, so no further request is made there: none of the three is covered. A
-failed resolved read is printed and never marks the feed unread.
+and Microsoft 365 gives each post update a new id (a closed post would be logged as a second incident): neither is
+covered. Starlink's resolved incidents come from its history.rss like the other Statuspage RSS feeds. A failed
+resolved read is printed and never marks the feed unread.
 """
 from __future__ import annotations
 
@@ -120,10 +121,12 @@ FEEDS = [
      "note": "Only what Microsoft posts publicly: the page is for issues that stop admins reaching their tenant's "
              "Service health, where smaller incidents are listed. Nothing open here doesn't mean nothing is wrong."},
     {"id": "starlink", "source_id": "starlink-statuspage", "provider": "starlink", "label": "Starlink", "publisher": "starlink.statuspage.io (operator unverified)",
-     "title": "Starlink page on Atlassian Statuspage", "url": "https://starlink.statuspage.io/api/v2/summary.json",
-     "page": "https://starlink.statuspage.io/", "format": "statuspage", "grade": "F6",
+     "title": "Starlink page incident history RSS (Atlassian Statuspage)",
+     "url": "https://starlink.statuspage.io/history.rss",
+     "page": "https://starlink.statuspage.io/", "format": "statuspage_rss", "grade": "F6",
      "note": "Operator unverified; one incident in its whole history (April 2022), none for the 24 Jul 2025 global "
-             "outage. No listed incident means nothing here; watch AS14593 instead."},
+             "outage. No listed incident means nothing here; watch AS14593 instead. Read from the incident history "
+             "RSS (the site's robots.txt disallows its API)."},
     {"id": "cloudflare", "source_id": "cloudflare-status", "provider": "cloudflare", "label": "Cloudflare",
      "publisher": "Cloudflare", "title": "Cloudflare Status unresolved incidents (Atlassian Statuspage)",
      "url": "https://www.cloudflarestatus.com/api/v2/incidents/unresolved.json",
@@ -573,7 +576,8 @@ SP_UPDATE_RE = re.compile(
     r"<br\s*/?>\s*<strong>\s*(?P<status>[^<]+?)\s*</strong>")
 SP_MAINTENANCE = {"scheduled", "in progress", "verifying", "completed"}
 SP_RSS_CLOSED = {"resolved", "postmortem", "completed"}
-SP_ZONES = {"UTC": 0, "GMT": 0, "PST": -8, "PDT": -7}   # those seen on the pages read; others are left unread
+SP_ZONES = {"UTC": 0, "GMT": 0, "PST": -8, "PDT": -7, "EST": -5, "EDT": -4}   # those seen on the pages read
+# (Starlink's in US Eastern); others are left unread
 MONTHS = {m: i for i, m in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
                                       "Dec"), 1)}
 
