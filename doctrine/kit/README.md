@@ -184,6 +184,10 @@ the changed fields and the content hashes before and after (`docs/history-log.md
 one. `valid_until` and `data_as_of` join `published_at` as fields that change on every run, so `updates` counts
 content edits, not runs. Without the option a program's log is unchanged.
 
+**0.6.21 (3 Dec 2026): a filled `last_change` is no edit.** With `fill`, the stored item carries `last_change` and
+`last_change_at` that the next build does not, and 0.6.20 logged that as an edit on every run. Both are now left out
+of the comparison when the new item does not state them.
+
 **0.6.18 (27 Nov 2026): each program's home layer in the registry.** `vocab/programs.json` (registry version 1.1)
 lists the seven layers of the operational environment as the hub draws them (`layers`: systems, human, cyber, ems,
 space, air, land, top to bottom), and every program names its one home `layer`: a layer key, `all` for a program that
