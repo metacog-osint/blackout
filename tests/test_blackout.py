@@ -576,7 +576,7 @@ def status_fetch(files: dict, fail: tuple = ()):
 
 
 LIVE_FEEDS = {"aws": "aws_all_2026-11-12.rss", "gcp": "gcp_incidents_2026-11-12.json",
-              "azure": "azure_feed_2026-11-12.rss", "starlink": "starlink_summary_2026-11-12.json",
+              "azure": "azure_feed_2026-11-12.rss", "starlink": "starlink_history_2026-12-03.rss",
               "m365": "mscloud_posts_mac_2026-11-12.json",
               # Recorded 00:56-00:58 UTC 13 Nov 2026 (MANIFEST.json).
               "cloudflare": "cloudflare_unresolved_2026-11-13.json", "gworkspace": "gworkspace_incidents_2026-11-13.json",
@@ -814,6 +814,15 @@ class TestStatusFeeds(unittest.TestCase):
             status_feeds.parse_mscloud_json(b'{"Id": "x", "Title": "t"}')
 
     def test_statuspage_starlink_empty_and_unmaintained(self):
+        rss = (STATUS / "starlink_history_2026-12-03.rss").read_bytes()
+        self.assertEqual(status_feeds.parse_statuspage_rss(rss), [])
+        self.assertEqual(status_feeds.FEED_BY_ID["starlink"]["format"], "statuspage_rss")
+        self.assertNotIn("/api/", status_feeds.FEED_BY_ID["starlink"]["url"])  # robots.txt disallows /api/
+        # Its one incident, timed in EDT: Apr 21 21:12 to Apr 22 21:15 EDT.
+        done = status_feeds.resolved_statuspage_rss(rss, datetime.fromisoformat("2022-04-01T00:00:00+00:00"))
+        self.assertEqual([(i["incident_id"], i["started_at"], i["resolved_at"]) for i in done],
+                         [("ydvm52x5j16f", "2022-04-22T01:12:00Z", "2022-04-23T01:15:00Z")])
+        self.assertEqual(status_feeds.resolved_statuspage_rss(rss, datetime.fromisoformat("2026-12-01T00:00:00+00:00")), [])
         self.assertEqual(status_feeds.parse_statuspage((STATUS / "starlink_summary_2026-11-12.json").read_bytes()), [])
         hist = json.loads((STATUS / "starlink_incidents_2026-11-12.json").read_text(encoding="utf-8"))["incidents"]
         self.assertEqual([i["created_at"][:10] for i in hist], ["2022-04-21"])  # its whole history
