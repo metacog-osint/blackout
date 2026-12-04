@@ -1421,7 +1421,7 @@ class DurationTextTests(unittest.TestCase):
 
 
 class TestOutageReading(unittest.TestCase):
-    """Today's reading separates drops that met BO-IND-1 from single-source dips (24 Nov 2026)."""
+    """Today's reading separates drops that met BO-IND-1 from single-signal dips (24 Nov 2026)."""
 
     def reading(self, total, ind1):
         import json
@@ -1441,16 +1441,18 @@ class TestOutageReading(unittest.TestCase):
 
     def test_none_at_bo_ind_1_says_so_plainly(self):
         self.assertEqual(self.reading(15, 0),
-                         "No outage met Blackout’s outage standard (BO-IND-1); 15 single-source dips measured by IODA")
+                         "No outage met Blackout’s outage line (BO-IND-1); 15 single-signal dips measured by IODA")
         self.assertEqual(self.reading(1, 0),
-                         "No outage met Blackout’s outage standard (BO-IND-1); 1 single-source dip measured by IODA")
+                         "No outage met Blackout’s outage line (BO-IND-1); 1 single-signal dip measured by IODA")
 
     def test_some_at_bo_ind_1_come_first_then_the_rest_are_single_source(self):
-        self.assertEqual(self.reading(15, 2), "2 outages at BO-IND-1 and 13 single-source dips, measured by IODA")
-        self.assertEqual(self.reading(2, 1), "1 outage at BO-IND-1 and 1 single-source dip, measured by IODA")
+        self.assertEqual(self.reading(15, 2),
+                         "2 outages over the outage line (BO-IND-1) and 13 single-signal dips, measured by IODA")
+        self.assertEqual(self.reading(2, 1),
+                         "1 outage over the outage line (BO-IND-1) and 1 single-signal dip, measured by IODA")
 
     def test_all_at_bo_ind_1_have_no_single_source_part(self):
-        self.assertEqual(self.reading(3, 3), "3 outages at BO-IND-1, measured by IODA")
+        self.assertEqual(self.reading(3, 3), "3 outages over the outage line (BO-IND-1), measured by IODA")
 
     def test_no_drops_leave_the_part_out_and_no_shutdown_or_likelihood_is_claimed(self):
         self.assertIsNone(self.reading(0, 0))
