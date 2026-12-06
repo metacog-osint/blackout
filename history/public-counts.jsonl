@@ -8225,3 +8225,47 @@
 {"run_at":"2026-12-06T01:45:56Z","name":"Verizon","key":"verizon","window_n":0,"baseline_n":38}
 {"run_at":"2026-12-06T01:45:56Z","name":"Wells Fargo","key":"wells-fargo","window_n":0,"baseline_n":52}
 {"run_at":"2026-12-06T01:45:56Z","name":"Zelle","key":"zelle","window_n":0,"baseline_n":5}
+{"run_at":"2026-12-06T05:46:01Z","name":"Social Security","key":"social-security","window_n":9,"baseline_n":91}
+{"run_at":"2026-12-06T05:46:01Z","name":"Southwest","key":"southwest","window_n":14,"baseline_n":198}
+{"run_at":"2026-12-06T05:46:01Z","name":"Chase","key":"chase","window_n":18,"baseline_n":478}
+{"run_at":"2026-12-06T05:46:01Z","name":"Delta","key":"delta","window_n":16,"baseline_n":411}
+{"run_at":"2026-12-06T05:46:01Z","name":"Cloudflare","key":"cloudflare","window_n":3,"baseline_n":173}
+{"run_at":"2026-12-06T05:46:01Z","name":"Navy Federal","key":"navy-federal","window_n":2,"baseline_n":3}
+{"run_at":"2026-12-06T05:46:01Z","name":"Visa","key":"visa","window_n":2,"baseline_n":69}
+{"run_at":"2026-12-06T05:46:01Z","name":"Cash App","key":"cash-app","window_n":1,"baseline_n":14}
+{"run_at":"2026-12-06T05:46:01Z","name":"Hilton","key":"hilton","window_n":1,"baseline_n":21}
+{"run_at":"2026-12-06T05:46:01Z","name":"Outlook","key":"outlook","window_n":2,"baseline_n":241}
+{"run_at":"2026-12-06T05:46:01Z","name":"PayPal","key":"paypal","window_n":1,"baseline_n":64}
+{"run_at":"2026-12-06T05:46:01Z","name":"Spectrum","key":"spectrum","window_n":1,"baseline_n":106}
+{"run_at":"2026-12-06T05:46:01Z","name":"T-Mobile","key":"t-mobile","window_n":1,"baseline_n":36}
+{"run_at":"2026-12-06T05:46:01Z","name":"Fidelity","key":"fidelity","window_n":1,"baseline_n":230}
+{"run_at":"2026-12-06T05:46:01Z","name":"Starlink","key":"starlink","window_n":1,"baseline_n":286}
+{"run_at":"2026-12-06T05:46:01Z","name":"911","key":"911","window_n":0,"baseline_n":110}
+{"run_at":"2026-12-06T05:46:01Z","name":"Alaska Airlines","key":"alaska-airlines","window_n":0,"baseline_n":1}
+{"run_at":"2026-12-06T05:46:01Z","name":"American Airlines","key":"american-airlines","window_n":0,"baseline_n":11}
+{"run_at":"2026-12-06T05:46:01Z","name":"AT&T","key":"att","window_n":0,"baseline_n":36}
+{"run_at":"2026-12-06T05:46:01Z","name":"AWS","key":"aws","window_n":0,"baseline_n":101}
+{"run_at":"2026-12-06T05:46:01Z","name":"Bank of America","key":"bank-of-america","window_n":0,"baseline_n":35}
+{"run_at":"2026-12-06T05:46:01Z","name":"Capital One","key":"capital-one","window_n":0,"baseline_n":6}
+{"run_at":"2026-12-06T05:46:01Z","name":"Citibank","key":"citi","window_n":0,"baseline_n":0}
+{"run_at":"2026-12-06T05:46:01Z","name":"Comcast","key":"comcast","window_n":0,"baseline_n":7}
+{"run_at":"2026-12-06T05:46:01Z","name":"FAA","key":"faa","window_n":0,"baseline_n":223}
+{"run_at":"2026-12-06T05:46:01Z","name":"Gmail","key":"gmail","window_n":0,"baseline_n":36}
+{"run_at":"2026-12-06T05:46:01Z","name":"iCloud","key":"icloud","window_n":0,"baseline_n":12}
+{"run_at":"2026-12-06T05:46:01Z","name":"IRS","key":"irs","window_n":0,"baseline_n":45}
+{"run_at":"2026-12-06T05:46:01Z","name":"JetBlue","key":"jetblue","window_n":0,"baseline_n":0}
+{"run_at":"2026-12-06T05:46:01Z","name":"Marriott","key":"marriott","window_n":0,"baseline_n":8}
+{"run_at":"2026-12-06T05:46:01Z","name":"Mastercard","key":"mastercard","window_n":0,"baseline_n":10}
+{"run_at":"2026-12-06T05:46:01Z","name":"Weather Service","key":"nws","window_n":0,"baseline_n":43}
+{"run_at":"2026-12-06T05:46:01Z","name":"PNC","key":"pnc","window_n":0,"baseline_n":5}
+{"run_at":"2026-12-06T05:46:01Z","name":"Robinhood","key":"robinhood","window_n":0,"baseline_n":11}
+{"run_at":"2026-12-06T05:46:01Z","name":"Schwab","key":"schwab","window_n":0,"baseline_n":15}
+{"run_at":"2026-12-06T05:46:01Z","name":"Truist","key":"truist","window_n":0,"baseline_n":7}
+{"run_at":"2026-12-06T05:46:01Z","name":"United Airlines","key":"united-airlines","window_n":0,"baseline_n":6}
+{"run_at":"2026-12-06T05:46:01Z","name":"US Bank","key":"us-bank","window_n":0,"baseline_n":137}
+{"run_at":"2026-12-06T05:46:01Z","name":"Vanguard","key":"vanguard","window_n":0,"baseline_n":18}
+{"run_at":"2026-12-06T05:46:01Z","name":"Venmo","key":"venmo","window_n":0,"baseline_n":18}
+{"run_at":"2026-12-06T05:46:01Z","name":"Verizon","key":"verizon","window_n":0,"baseline_n":37}
+{"run_at":"2026-12-06T05:46:01Z","name":"Wells Fargo","key":"wells-fargo","window_n":0,"baseline_n":51}
+{"run_at":"2026-12-06T05:46:01Z","name":"Xfinity","key":"xfinity","window_n":0,"baseline_n":28}
+{"run_at":"2026-12-06T05:46:01Z","name":"Zelle","key":"zelle","window_n":0,"baseline_n":5}
