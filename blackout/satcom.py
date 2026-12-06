@@ -328,7 +328,7 @@ def drop_rule(points: list[tuple[str, float]]) -> dict:
     counts = now["normal"] / q if q else 0.0
     if counts < MIN_NORMAL_COUNTS:
         return {"state": "coarse", "weeks": now["weeks"], "weekday_pct": now["pct"],
-                "why": f"too coarse to flag: its normal for these hours is about {counts:.0f} counts an hour"}
+                "why": f"too coarse to flag, as its normal for these hours is about {counts:.0f} counts an hour"}
     out = {"state": "ok", "weekday_pct": now["pct"], "weeks": now["weeks"], "prior_pct": prior["pct"]}
     if now["pct"] >= DROP_BELOW_PCT or prior["pct"] is None or prior["pct"] >= DROP_BELOW_PCT:
         return out

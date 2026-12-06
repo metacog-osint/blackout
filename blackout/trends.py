@@ -6,7 +6,8 @@ sources themselves and counts, per country and UTC day:
 
   IODA (/v2/outages/events, entityType country; checked 20 Nov 2026: 1,719 events over 61 days in one call)
     episodes        IODA events on BGP, active probing (ping-slash24) or darknet (merit-nt), merged where they overlap
-                    in one country, counted on the day the episode starts. Google traffic (gtr) is left out, as in the
+                    in one country, counted on the day the episode starts. An episode made of darknet events alone
+                    is not counted, as it adds no outage hours either. Google traffic (gtr) is left out, as in the
                     live lane. Event counts per datasource would count one outage up to three times.
     hours           hours of that day inside a BGP or active-probing event (the BO-IND-1 signals), overlaps counted
                     once; `hours_by_signal` gives each datasource's own hours, darknet included.
@@ -155,8 +156,11 @@ def ioda_daily(events: list[dict], first: float, last: float, bursts: dict | Non
 
         def row(day):
             return days.setdefault(day, {"episodes": 0, "hours": 0.0, "hours_by_signal": {}, "max_score": None})
-        for s, _e in _merge([sp for ds in EPISODE_SIGNALS for sp in by_ds.get(ds, [])]):
-            if s >= first:  # an episode already running when the window opens is not a new one
+        counted = [sp for ds in HOURS_SIGNALS for sp in by_ds.get(ds, [])]
+        for s, e in _merge([sp for ds in EPISODE_SIGNALS for sp in by_ds.get(ds, [])]):
+            # An episode already running when the window opens is not a new one; one with no BGP or active-probing
+            # event in it (darknet alone) adds no outage hours, so it is not an episode here either.
+            if s >= first and any(cs < e and ce > s for cs, ce in counted):
                 row(_day(s))["episodes"] += 1
         for day, h in _hours_by_day([sp for ds in HOURS_SIGNALS for sp in by_ds.get(ds, [])], first, last).items():
             row(day)["hours"] = round(h, 2)
@@ -347,7 +351,7 @@ def build(ioda_events: list[dict] | None, radar_outages: list[dict] | None, rada
         "problems": list(problems or []),
         "notes": notes,
         "method": ("Per country and UTC day: IODA episodes (BGP, active-probing or darknet events merged where they "
-                   "overlap, on their start day), IODA outage hours (BGP or active probing), IODA's largest score "
+                   "overlap, on their start day; darknet events alone are not an episode), IODA outage hours (BGP or active probing), IODA's largest score "
                    "(a magnitude, not a percentage), Cloudflare Radar annotated outages with Cloudflare's stated "
                    "cause, and Radar verified traffic anomalies not covered by an annotation. IODA events of one "
                    f"datasource starting in the same half hour in {BURST_COUNTRIES} or more countries are IODA's own "
