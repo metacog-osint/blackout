@@ -139,6 +139,20 @@ def previous_last_ok(url: str = f"{feed.SITE}/data/feed.geojson") -> dict:
     return {k: v["last_ok"] for k, v in previous_health(url).items() if v.get("last_ok")}
 
 
+def previous_znpp(url: str = f"{feed.SITE}/data/snapshot.json") -> dict | None:
+    """The last IAEA reading a live run published, for the page to show, dated, when this run's read fails. It never
+    reaches the feed: a failed lane still publishes no item."""
+    try:
+        snap = _published_json(url)
+    except Exception as exc:
+        print(f"[blackout:collect] last published snapshot not read; no earlier IAEA reading to show: {exc}",
+              file=sys.stderr)
+        return None
+    if snap.get("mode") != "live":
+        return None
+    return snap.get("znpp") or snap.get("znpp_last_good") or None
+
+
 def previous_nights(url: str = f"{feed.SITE}/data/snapshot.json") -> dict | None:
     try:
         snap = _published_json(url)
@@ -289,6 +303,8 @@ def build_snapshot(raw: dict | None = None) -> dict:
         "radar": raw.get("radar"),
         "bgp": raw.get("bgp"),
         "znpp": raw.get("znpp"),
+        # Shown on the page, dated, when this run's IAEA read failed; the feed never reads it.
+        "znpp_last_good": None if raw.get("znpp") else raw.get("znpp_last_good"),
         "stop": raw.get("stop"),
         "internet_use": itu.snapshot_part(),  # ITU, annual, from the committed table: context only
         # Satellite networks: the whole register (page-safe fields) and, on live runs, each one's traffic now.
@@ -619,6 +635,8 @@ def collect(live: bool = False) -> dict:
         except Exception as exc:
             print(f"[blackout:collect] IAEA updates failed; nothing published from them: {exc}", file=sys.stderr)
             problems.append({"source": "iaea", "error": f"{type(exc).__name__}: {exc}"[:200]})
+        if not snap.get("znpp"):
+            snap["znpp_last_good"] = previous_znpp()
         try:
             snap["eia"], eia_problems = budget.wait("eia")
             eia_hours = (snap["eia"] or {}).pop(eia.CARRY_KEY, None) or eia_hours

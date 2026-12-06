@@ -58,6 +58,8 @@ def outage(cc: str, start: str, bgp=None, probing=None, darknet=None, minutes=12
             "probing_drop_pct": probing, "darknet_drop_pct": darknet, **extra}
 
 
+ZNPP_LAST = '{"number": 370, "date": "2026-11-28", "state": "single", "quotes": ["one line"]}'
+
 class _FakeResp:
     def __init__(self, body: dict):
         self._buf = io.BytesIO(json.dumps(body).encode("utf-8"))
@@ -1295,6 +1297,25 @@ class TestRadar(unittest.TestCase):
 
 
 class TestCollect(unittest.TestCase):
+    def test_last_iaea_reading_comes_from_the_last_live_snapshot_only(self):
+        last = json.loads(ZNPP_LAST)
+        for snap, want in (({"mode": "live", "znpp": last}, last), ({"mode": "live", "znpp": None, "znpp_last_good": last}, last),
+                           ({"mode": "seed", "znpp": last}, None), ({"mode": "live", "znpp": None}, None)):
+            with mock.patch.object(blackout_cli, "_published_json", return_value=snap):
+                self.assertEqual(blackout_cli.previous_znpp(), want)
+        with mock.patch.object(blackout_cli, "_published_json", side_effect=OSError("down")):
+            self.assertIsNone(blackout_cli.previous_znpp())
+
+    def test_page_words_a_failed_read_plainly_and_counts_in_plain_plurals(self):
+        app = (ROOT / "site_src" / "app.js").read_text(encoding="utf-8")
+        for old in ("problem(s)", "update(s)"):
+            self.assertNotIn(old, app)
+        self.assertIn('plural(problems.length, "problem")', app)
+        self.assertIn('plural(i.updates, "update")', app)
+        self.assertIn("S.snap.znpp_last_good ? znppLastGood(S.snap.znpp_last_good)", app)
+        self.assertIn(".map((p) => plainError(p.error))", app)
+        self.assertNotIn("too coarse to flag:", (ROOT / "blackout" / "satcom.py").read_text(encoding="utf-8"))
+
     @mock.patch.object(blackout_cli.satcom, "fetch_traffic", side_effect=OSError("satcom down"))
     @mock.patch.object(blackout_cli.netblocks, "fetch", side_effect=OSError("bluesky appview down"))
     def test_live_collect_never_falls_back_to_seed(self, _netblocks, _satcom):
@@ -1308,7 +1329,8 @@ class TestCollect(unittest.TestCase):
                     mock.patch.object(radar, "fetch_radar", side_effect=OSError("radar down")),                     mock.patch.object(bgp, "fetch_bgp", side_effect=OSError("radar bgp down")),                     mock.patch.object(iaea, "fetch_znpp", side_effect=OSError("iaea down")),                     mock.patch.object(stop, "fetch_stop", side_effect=OSError("sheet down")), mock.patch.object(odin, "fetch_odin", side_effect=OSError("odin down")), mock.patch.object(blackmarble, "fetch_blackmarble", side_effect=OSError("nasa down")), mock.patch.object(blackout_cli, "previous_nights", return_value=None), mock.patch.object(citizenlab, "fetch_testlists", side_effect=OSError("github down")), mock.patch.object(eia, "fetch_eia", side_effect=OSError("eia down")), \
                     mock.patch.multiple(blackout_cli, previous_eia_hours=mock.Mock(return_value=None),
                                         previous_trends=mock.Mock(return_value=None),
-                                        previous_netblocks=mock.Mock(return_value=None)), \
+                                        previous_netblocks=mock.Mock(return_value=None),
+                                        previous_znpp=mock.Mock(return_value=json.loads(ZNPP_LAST))), \
                     mock.patch.object(faa, "fetch_faa", side_effect=OSError("faa down")),                     mock.patch.object(bluesky, "fetch_bluesky", side_effect=OSError("bluesky down")),                     mock.patch.object(blackout_cli, "previous_gdelt_counts", return_value=None),                     mock.patch.object(gdelt, "fetch_gdelt", side_effect=OSError("gdelt down")),                     mock.patch.object(blackout_cli.trends, "fetch", side_effect=OSError("trends down")):
                 snap = blackout_cli.collect(live=True)
             self.assertEqual(snap["mode"], "live")
@@ -1323,6 +1345,10 @@ class TestCollect(unittest.TestCase):
             self.assertIsNone(snap["radar"])
             self.assertIsNone(snap["bgp"])
             self.assertIsNone(snap["znpp"])
+            # The failed IAEA read keeps the last published reading for the page, dated, and no feed item from it.
+            self.assertEqual(snap["znpp_last_good"], json.loads(ZNPP_LAST))
+            self.assertFalse(any("znpp" in (f["properties"].get("id") or "")
+                                 for f in feed.build_feed(snap)["features"]))
             self.assertIsNone(snap["stop"])
             self.assertIsNone(snap["odin"])
             self.assertIsNone(snap["nightlights"])
@@ -1387,7 +1413,7 @@ class SourceBudgetTests(unittest.TestCase):
                 for mod, name in down:
                     stack.enter_context(mock.patch.object(mod, name, side_effect=OSError(f"{name} down")))
                 for name in ("previous_nights", "previous_eia_hours", "previous_gdelt_counts", "previous_trends",
-                             "previous_netblocks"):
+                             "previous_netblocks", "previous_znpp"):
                     stack.enter_context(mock.patch.object(blackout_cli, name, return_value=None))
                 stack.enter_context(mock.patch.object(blackout_cli.netblocks, "fetch",
                                                       side_effect=lambda: hang.wait(5)))

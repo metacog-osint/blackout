@@ -367,7 +367,7 @@ function incidentRow(i) {
     title: `${i.provider_label}: ${i.title}${loc}`,
     badges: [kindBadge(p, "the provider"), i.status ? badge(i.status, "warn") : null, i.severity ? badge(i.severity) : null, badge("BO-IND-7", "doc")],
     lines: [muted(joinNodes([i.started_at ? ["Since ", timeEl(i.started_at)] : "Start not given",
-      i.updated_at ? ["last update ", timeEl(i.updated_at)] : null, i.updates ? `${i.updates} update(s)` : null, i.service || null,
+      i.updated_at ? ["last update ", timeEl(i.updated_at)] : null, i.updates ? plural(i.updates, "update") : null, i.service || null,
       ext(i.link, "provider's page")])),
       where.length ? muted("Affected, as the provider lists them: " + where.slice(0, 12).join(", ") + (where.length > 12 ? ` and ${where.length - 12} more` : "")) : null,
       i.long_running ? muted(`Still open on ${i.provider_label}'s page, with no update in ${i.quiet_days} days: listed as long-running, not counted as current.`) : null],
@@ -684,7 +684,7 @@ function renderBanner() {
   } else if (problems.length) {
     const srcs = [...new Set(problems.map((p) => String(p.source || "unknown").split(":")[0]))];
     b.classList.add("problems");
-    b.append(h("strong", {}, "Incomplete collection. "), `${problems.length} problem(s) reading ${srcs.join(", ")}; missing data is left out, not filled in. Details in the `,
+    b.append(h("strong", {}, "Incomplete collection. "), `${plural(problems.length, "problem")} reading ${srcs.join(", ")}; missing data is left out, not filled in. Details in the `,
       h("a", { href: "data/snapshot.json" }, "snapshot JSON"), ".");
     b.hidden = false;
   } else {
@@ -875,12 +875,30 @@ function renderCensorship(m) {
 
 function powerProblems(prefix) {
   const probs = ((S.snap.collection && S.snap.collection.problems) || []).filter((p) => String(p.source || "").startsWith(prefix));
-  return probs.length ? [muted(`Not read this run: ${probs.slice(0, 3).map((p) => p.error).join("; ")}` + (probs.length > 3 ? ` and ${probs.length - 3} more` : ""))] : [];
+  return probs.length ? [muted(`Not read this run: ${[...new Set(probs.slice(0, 3).map((p) => plainError(p.error)))].join("; ")}` + (probs.length > 3 ? ` and ${probs.length - 3} more` : "") + ".")] : [];
+}
+// A collector's error in plain words: the exception's class name is dropped, its HTTP status kept.
+function plainError(e) {
+  const s = String(e || "");
+  const http = s.match(/HTTP(?: Error)? (\d{3})/);
+  if (http) return `the source answered with an error (HTTP ${http[1]})`;
+  if (/timed? ?out|Timeout/i.test(s)) return "the source did not answer in time";
+  if (/URLError|ConnectionError|ConnectionReset|getaddrinfo|OSError/.test(s)) return "the source could not be reached";
+  return s.replace(/^[A-Za-z_.]*(Error|Exception): /, "") || "the read failed";
+}
+// The IAEA read failed this run: the last reading a live run published, with its date, never shown as current.
+function znppLastGood(z) {
+  const s = z.stated_in || (z.state !== "not_stated" ? z : null);
+  const which = s || z;
+  return [emptyNote("The IAEA's updates were not read this run. The last reading here is Update ", String(which.number), ", dated ", day(which.date),
+    s ? `: ${ZNPP_STATE[s.state]}. ` : ", which does not state the plant's off-site power. ", "It may be out of date. ", NEXT_RUN, "."),
+  muted(joinNodes([ext(which.link, "the IAEA's update"), ext(which.archived, "archived copy read")]))];
 }
 function renderPower(m) {
   const live = S.snap.mode === "live";
   const none = (what) => emptyNote(live ? `Nothing was read from ${what} this run, so nothing can be said from it. ` : `Nothing from ${what} in a seed build: it is never made up. `, NEXT_RUN, ".");
-  $("znpp").replaceChildren(...(m.znpp ? [znppRow(m.znpp)] : [none("the IAEA's updates")]), ...powerProblems("iaea"));
+  $("znpp").replaceChildren(...(m.znpp ? [znppRow(m.znpp)] : S.snap.znpp_last_good ? znppLastGood(S.snap.znpp_last_good) : [none("the IAEA's updates")]),
+    ...powerProblems("iaea"));
   const e = m.eia;
   const low = e ? e.bas.filter((b) => b.state === "low") : [];
   $("eia-list").replaceChildren(...(!e ? [none("EIA-930")] : [
@@ -1210,11 +1228,15 @@ function worldDaily(doc) {
   }
   return by;
 }
+// A country is listed when a column has something to show for it. One whose only report is a Radar traffic anomaly or
+// a standing flag would be a row of zeros: those are counted in the line above the table and listed in their own parts.
+const trendShown = (p) => !!(counted(p) || p.episodes || p.radar_outages || p.netblocks_connectivity);
+const trendOnlyOther = (p) => !trendShown(p) && !!(p.radar_anomalies || p.standing_hours);
 function trendCountryList(doc, n) {
   const q = trendState.q.trim().toLowerCase();
   return Object.entries(doc.countries || {}).map(([cc, c]) => ({ cc, c, w: (c.windows || {})[n] })).filter(({ w }) => w)
     .filter(({ cc, c }) => !q || cc.toLowerCase() === q || String(c.name || "").toLowerCase().includes(q))
-    .filter(({ w }) => [w.current, w.previous].some((p) => counted(p) || p.episodes || p.radar_outages || p.radar_anomalies || p.netblocks_posts))
+    .filter(({ w }) => [w.current, w.previous].some(trendShown))
     .sort((a, b) => (counted(b.w.current) || 0) - (counted(a.w.current) || 0) || (b.w.current.radar_outages || 0) - (a.w.current.radar_outages || 0)
       || (b.w.current.netblocks_connectivity || 0) - (a.w.current.netblocks_connectivity || 0) || a.cc.localeCompare(b.cc));
 }
@@ -1230,7 +1252,10 @@ function renderTrendCountries(doc) {
       pair(cu.radar_outages, pr.radar_outages), pair(cu.netblocks_connectivity, pr.netblocks_connectivity),
       lv == null ? "" : `${lv}%`, exp(c.exposure)]);
   });
-  $("trend-shown").textContent = `${list.length} ${list.length === 1 ? "country" : "countries"} with something reported in the last ${2 * n} days${trendState.q.trim() ? ", matching the search" : ""}. Each cell: last ${n} days / the ${n} before.`;
+  const other = Object.values(doc.countries || {}).map((c) => (c.windows || {})[n]).filter((w) => w && ![w.current, w.previous].some(trendShown)
+    && [w.current, w.previous].some(trendOnlyOther)).length;
+  $("trend-shown").textContent = `${plural(list.length, "country", "countries")} with outage hours, an episode, a Radar outage or a NetBlocks post in the last ${2 * n} days${trendState.q.trim() ? ", matching the search" : ""}. Each cell: last ${n} days / the ${n} before.`
+    + (other ? ` ${plural(other, "more country", "more countries")} had only a Radar traffic anomaly or a standing flag, which this table has no column for.` : "");
   $("trend-countries").replaceChildren(rows.length ? table(`Countries, last ${n} days against the ${n} days before`,
     ["Country", "Outage hours", "Episodes", "Radar outages", "NetBlocks posts", "Lowest level", "Exposure (upper bound)"], rows)
     : emptyNote("No country matches that search."));

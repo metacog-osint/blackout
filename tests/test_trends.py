@@ -140,6 +140,27 @@ class TestTrends(unittest.TestCase):
         days = {**{dates[i]: row(24.0) for i in range(6)}, dates[6]: row(24.0, ("bgp", "ping-slash24"))}
         self.assertEqual(trends.standing_runs(days, dates), (set(), []))
 
+    def test_a_darknet_only_day_is_no_episode(self):
+        # Darknet (merit-nt) alone never makes an outage hour, so it makes no episode either; the same event beside a
+        # BGP event is still one episode, not two.
+        t = datetime(2026, 11, 10, 6, 0, tzinfo=timezone.utc).timestamp()
+        first = datetime(2026, 11, 1, tzinfo=timezone.utc).timestamp()
+        dark = {"location": "country/AE", "start": t, "duration": 7200, "datasource": "merit-nt", "score": 40.0}
+        out = trends.ioda_daily([dark], first, first + 30 * 86400)["AE"]["2026-11-10"]
+        self.assertEqual((out["episodes"], out["hours"]), (0, 0.0))
+        self.assertEqual(out["hours_by_signal"], {"merit-nt": 2.0})
+        bgp = {"location": "country/AE", "start": t + 3600, "duration": 7200, "datasource": "bgp", "score": 90.0}
+        both = trends.ioda_daily([dark, bgp], first, first + 30 * 86400)["AE"]["2026-11-10"]
+        self.assertEqual((both["episodes"], both["hours"]), (1, 2.0))
+        doc = trends.build([dark], [], [], datetime(2026, 11, 20, tzinfo=timezone.utc), [])
+        self.assertEqual(doc["countries"]["AE"]["windows"]["7"]["previous"]["episodes"], 0)
+
+    def test_country_table_lists_no_row_of_zeros(self):
+        app = (ROOT / "site_src" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("const trendShown = (p) => !!(counted(p) || p.episodes || p.radar_outages || p.netblocks_connectivity);", app)
+        self.assertIn(".filter(({ w }) => [w.current, w.previous].some(trendShown))", app)
+        self.assertIn("had only a Radar traffic anomaly or a standing flag", app)
+
     def test_trends_tab_is_the_tenth_hash_and_reads_the_series(self):
         page = (ROOT / "site_src" / "index.html").read_text(encoding="utf-8")
         app = (ROOT / "site_src" / "app.js").read_text(encoding="utf-8")

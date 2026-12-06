@@ -342,6 +342,7 @@ class TestEia(unittest.TestCase):
                     stack.enter_context(unittest.mock.patch.object(mod, name, side_effect=OSError("down in tests")))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "ROOT", tmp))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_nights", return_value=None))
+                stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_znpp", return_value=None))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_gdelt_counts", return_value=None))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_eia_hours",
                                                                side_effect=lambda: published["doc"]))
