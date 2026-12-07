@@ -547,23 +547,35 @@ class Archive:
                 doc = self.latest(work)
                 if doc is None:
                     raise ArchiveError(f"no snapshots for {self.prefix}*")
-            opened: dict[tuple[str, str], tarfile.TarFile] = {}
-            try:
-                for f in doc["files"]:
-                    key = (f["release"], f["asset"])
-                    if key not in opened:
-                        opened[key] = tarfile.open(self.store.download(f["release"], f["asset"], work), "r:gz")
-                    out = (dest / f["path"]).resolve()
-                    if dest.resolve() not in out.parents:
-                        raise ArchiveError(f"refusing a path outside {dest}")
-                    data = opened[key].extractfile(f["member"]).read()
-                    if hashlib.sha256(data).hexdigest() != f["sha256"]:
-                        raise ArchiveError(f"sha256 mismatch for a member of {f['asset']}")
-                    out.parent.mkdir(parents=True, exist_ok=True)
-                    out.write_bytes(data)
-            finally:
-                for t in opened.values():
-                    t.close()
+            # Group the files by tar and member, then read each tar once, front to back. Reading members in path
+            # order seeks backwards in the gzip stream, which inflates it again from the start each time.
+            root = dest.resolve()
+            wanted: dict[tuple[str, str], dict[str, list[tuple[Path, str]]]] = {}
+            for f in doc["files"]:
+                out = (dest / f["path"]).resolve()
+                if root not in out.parents:
+                    raise ArchiveError(f"refusing a path outside {dest}")
+                members = wanted.setdefault((f["release"], f["asset"]), {})
+                members.setdefault(f["member"], []).append((out, f["sha256"]))
+            for (release, asset), members in wanted.items():
+                left = dict(members)
+                with tarfile.open(self.store.download(release, asset, work), "r|gz") as tf:
+                    for ti in tf:
+                        outs = left.pop(ti.name, None)
+                        if outs is None:
+                            continue
+                        r = tf.extractfile(ti)
+                        data = r.read() if r else b""
+                        digest = hashlib.sha256(data).hexdigest()
+                        for out, sha in outs:
+                            if digest != sha:
+                                raise ArchiveError(f"sha256 mismatch for a member of {asset}")
+                            out.parent.mkdir(parents=True, exist_ok=True)
+                            out.write_bytes(data)
+                        if not left:
+                            break
+                if left:
+                    raise ArchiveError(f"{len(left)} member(s) missing from {asset}")
         log(f"restored snapshot {doc['stamp']} of {self.prefix}*: {len(doc['files'])} files")
         return doc
 
