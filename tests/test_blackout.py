@@ -1529,6 +1529,22 @@ class TestSourceHealth(unittest.TestCase):
             {"source": "eia:eia-places", "error": "XYZ has no point in eia.PLACES"}))
         self.assertTrue(all(v["state"] == "fresh" for v in h.values()))
 
+    def test_an_early_token_warning_fails_nothing(self):
+        import base64
+        from datetime import datetime, timedelta, timezone
+        from blackout import blackmarble
+        now = datetime(2026, 12, 7, tzinfo=timezone.utc)
+        claim = json.dumps({"exp": int((now + timedelta(days=13)).timestamp())}).encode()
+        tok = f"x.{base64.urlsafe_b64encode(claim).decode().rstrip('=')}.x"
+        _, problems = blackmarble.fetch_blackmarble(now=now, tok=tok, max_new=0)
+        self.assertEqual([p["endpoint"] for p in problems], ["earthdata-token"])
+        h = feed.source_health(self.snap(*[{"source": f"blackmarble:{p['endpoint']}", "error": p["error"]}
+                                           for p in problems]))
+        self.assertEqual(h["nasa-black-marble"]["state"], "fresh")
+        h = feed.source_health(self.snap({"source": "blackmarble:earthdata-token",
+                                          "error": "EARTHDATA_TOKEN is not set; no night lights read"}))
+        self.assertEqual(h["nasa-black-marble"]["state"], "failing")
+
     def test_a_failed_lane_keeps_its_last_success(self):
         h = feed.source_health(self.snap({"source": "ooni", "error": "boom"},
                                          last_ok={"ooni-api": "2026-11-14T16:20:00Z"}))
