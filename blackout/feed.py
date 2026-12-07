@@ -1626,12 +1626,14 @@ LANES = [SRC_IODA["id"], SRC_OONI["id"], SRC_RADAR["id"], SRC_RADAR_BGP["id"], S
          SRC_ODIN["id"], SRC_BLACK_MARBLE["id"], SRC_EIA["id"], SRC_CABLES["id"], *STATUS_LANES.values(),
          SRC_FAA["id"], SRC_BLUESKY["id"], SRC_GDELT["id"], SRC_NETBLOCKS["id"], SRC_SATCOM["id"]]
 # Problems that are not a source read: tips cite other programs' items, Citizen Lab only names OONI's test lists, and
-# these two are notes about one record's place, not a failed read.
+# these are notes about one record's place or, for the Earthdata token, an early warning of its expiry (an expired
+# token fails the tile reads themselves), not a failed read.
 # trends reads IODA and Radar a second time, for the 60-day series (trends.json): its failure leaves the series' own
 # fields null and says so there, and never marks the live lanes failed.
 NOT_A_LANE = ("tips", "citizenlab", "trends")
 DATA_NOTES = (("odin:odin-county", "not in the Gazetteer"), ("eia:eia-places", "has no point in eia.PLACES"),
-              ("faa", "the FAA's page says NO Advisory"), ("iaea:iaea-rss", iaea.RSS_NOTE))
+              ("faa", "the FAA's page says NO Advisory"), ("iaea:iaea-rss", iaea.RSS_NOTE),
+              ("blackmarble:earthdata-token", "the Earthdata token expires "))
 
 
 def problem_lanes(problem: dict) -> set[str] | None:
