@@ -712,3 +712,5 @@
 {"city":"port-sudan","date":"2026-12-06","mean":null,"clear":0.0,"pixels":9792,"product":"VJ146A2_NRT"}
 {"city":"yangon","date":"2026-12-06","mean":0.895,"clear":0.161,"pixels":9600,"product":"VJ146A2_NRT"}
 {"city":"zaporizhzhia","date":"2026-12-06","mean":0.469,"clear":0.997,"pixels":13728,"product":"VJ146A2_NRT"}
+{"city":"havana","date":"2026-12-07","mean":2.622,"clear":0.952,"pixels":10080,"product":"VJ146A2_NRT"}
+{"city":"port-au-prince","date":"2026-12-07","mean":0.648,"clear":0.808,"pixels":9696,"product":"VJ146A2_NRT"}
