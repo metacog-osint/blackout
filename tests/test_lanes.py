@@ -925,6 +925,17 @@ class TestBlackMarble(unittest.TestCase):
         out, problems = blackmarble.fetch_blackmarble(history={}, search=lambda u: {"feed": {"entry": []}},
                                                       now=now, tok=jwt(radar._t("2026-12-20T22:31:27Z")), max_new=0)
         self.assertIn("expires 2026-12-20 22:31", problems[0]["error"])
+        warning = {"source": "blackmarble:earthdata-token", "error": problems[0]["error"]}
+        self.assertEqual(feed.problem_lanes(warning), set())  # an early warning is a data note, not a failed read
+        # Past its expiry the token is a failure in its own words, even with no night left to read (8 Dec 2026
+        # review: an expired token read "expires" and was filed as a note).
+        out, problems = blackmarble.fetch_blackmarble(history={}, search=lambda u: {"feed": {"entry": []}},
+                                                      now=radar._t("2026-12-21T00:00:00Z"),
+                                                      tok=jwt(radar._t("2026-12-20T22:31:27Z")), max_new=0)
+        self.assertIn("expired 2026-12-20 22:31", problems[0]["error"])
+        self.assertNotIn("expires", problems[0]["error"])
+        expired = {"source": "blackmarble:earthdata-token", "error": problems[0]["error"]}
+        self.assertEqual(feed.problem_lanes(expired), {feed.SRC_BLACK_MARBLE["id"]})
         out, problems = blackmarble.fetch_blackmarble(now=now, tok="")
         self.assertIsNone(out)
         self.assertIn("EARTHDATA_TOKEN is not set", problems[0]["error"])
