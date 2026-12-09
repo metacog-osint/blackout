@@ -368,7 +368,13 @@ def fetch_blackmarble(history: dict | None = None, search=_get_json, fetch_tile=
         return None, [{"endpoint": "earthdata-token", "error": "EARTHDATA_TOKEN is not set; no night lights read"}]
     problems = []
     exp = token_expiry(tok)
-    if exp and exp - now < timedelta(days=TOKEN_WARN_DAYS):
+    if exp and exp <= now:
+        # Already expired: a failure, in its own words, so it is never filed with the early warning below (a data
+        # note, feed.DATA_NOTES). With every wanted night held there are no tile reads left to fail in its place.
+        problems.append({"endpoint": "earthdata-token", "error": f"the Earthdata token expired {exp:%Y-%m-%d %H:%M} "
+                         "UTC, so no new night can be read; make a new one at urs.earthdata.nasa.gov and set it as "
+                         "EARTHDATA_TOKEN"})
+    elif exp and exp - now < timedelta(days=TOKEN_WARN_DAYS):
         problems.append({"endpoint": "earthdata-token", "error": f"the Earthdata token expires {exp:%Y-%m-%d %H:%M} "
                          "UTC; make a new one at urs.earthdata.nasa.gov and set it as EARTHDATA_TOKEN"})
     held = {c["id"]: {n["date"] for n in (history or {}).get(c["id"]) or []} for c in CITIES}

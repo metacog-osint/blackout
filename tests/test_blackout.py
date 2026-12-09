@@ -230,11 +230,13 @@ class TestDoctrineAndBuild(unittest.TestCase):
 class TestIoda(unittest.TestCase):
     def test_live_ioda_replay_measures_real_drops(self):
         out, stats = ioda.fetch_ioda_live(fetch=fixture_fetch, now=FIXTURE["now"])
-        self.assertEqual(stats["countries_checked"], 3)
+        self.assertEqual((stats["countries_checked"], stats["incidents_measured"]), (3, 4))
         self.assertEqual(stats["problems"], [])
         by = {o["country"]: o for o in out}
         # Seychelles' darknet "48% drop" was 0.29 -> 0.15 sources a bin: under the floor, so SC is not kept at all.
-        self.assertEqual(set(by), {"TN", "VE"})
+        # Venezuela's two BGP events, 8 hours apart, are two incidents: 6.2% over 75 min and 19.6% over 710 min, both
+        # under the 20% line (one span from the first start to the read measured 20.4%).
+        self.assertEqual(set(by), {"TN"})
         self.assertEqual(len({o["id"] for o in out}), len(out))
 
         tn = by["TN"]  # active probing fell 38% for 65 min while BGP moved 8.6%
@@ -245,9 +247,6 @@ class TestIoda(unittest.TestCase):
         self.assertEqual(tn["indicator_id"], "BO-IND-1")
         self.assertEqual(tn["ioda_score"], 558.4)
 
-
-        ve = by["VE"]  # 20.4% BGP drop: kept for corridor correlation, below BO-IND-1
-        self.assertIsNone(ve["indicator_id"])
 
         # IODA's score is a magnitude, never shown as a percentage drop.
         self.assertTrue(all(o["drop_pct"] < 60 for o in out))
@@ -263,6 +262,67 @@ class TestIoda(unittest.TestCase):
         self.assertEqual(m["expected"], 4)  # one of the window's four steps had no value: coverage 0.75
         self.assertIsNone(m["zscore"])  # flat baseline: no spread, so no z-score rather than an invented one
         self.assertIsNone(ioda.signal_drop({"from": start, "step": step, "values": [50.0] * 4}, start, start + 4 * step))
+
+    def test_incidents_keep_a_fresh_event_apart_from_a_standing_one(self):
+        """The event patterns IODA listed on 9 Dec 2026 (offsets in seconds before the read, datasource, seconds)."""
+        def evs(*rows):
+            return [{"start": -ago, "end": -ago + dur, "datasource": ds, "score": 1.0} for ago, ds, dur in rows]
+        # French Polynesia: active probing down for 5.9 days, then a BGP event 4.6 h before the read.
+        pf = ioda.incidents(evs((510480, "ping-slash24", 510480), (16560, "bgp", 14100)))
+        self.assertEqual([(g["start"], sorted(g["datasources"])) for g in pf],
+                         [(-510480, ["ping-slash24"]), (-16560, ["bgp"])])
+        # Paraguay: probing and BGP fell half an hour apart (one incident); a 40-minute BGP event 2.6 h after the
+        # first BGP event ended is another.
+        py = ioda.incidents(evs((64080, "ping-slash24", 64080), (62280, "bgp", 32100), (20880, "bgp", 2400)))
+        self.assertEqual([(g["start"], g["end"], sorted(g["datasources"])) for g in py],
+                         [(-64080, 0, ["bgp", "ping-slash24"]), (-20880, -18480, ["bgp"])])
+        # Mali: one BGP fall reported as three events 40 minutes apart is one incident.
+        ml = ioda.incidents(evs((354960, "bgp", 270600), (81720, "bgp", 55500), (23760, "bgp", 20100)))
+        self.assertEqual([(g["start"], g["end"]) for g in ml], [(-354960, -3660)])
+
+    def test_a_fresh_outage_inside_a_standing_event_is_measured_over_its_own_hours(self):
+        # 7 Dec 2026 review: every event of a country was merged into one span. Iraq with a darknet event open for
+        # 14 days and a 3-hour BGP and probing fall to 30% of normal came out BO-IND-4, "BGP no drop".
+        now = 1_797_000_000 - 1_797_000_000 % 1800
+        dark0, cut0 = now - 14 * 86400, now - 3 * 3600
+
+        def ev(ds, start, dur, score):  # the fields of a recorded /outages/events row that the collector reads
+            return {"location": "country/IQ", "start": start, "duration": dur, "datasource": ds, "score": score,
+                    "location_name": "Iraq"}
+
+        standing = ev("merit-nt", dark0, now - dark0, 90000.0)
+        fresh = [ev("bgp", cut0, 3 * 3600, 800.0), ev("ping-slash24", cut0 + 600, 3 * 3600 - 600, 900.0)]
+
+        def fetcher(events):
+            def fetch(url):
+                u = urllib.parse.urlparse(url)
+                q = dict(urllib.parse.parse_qsl(u.query))
+                if u.path.endswith("/outages/events"):
+                    return {"data": events}
+                ds, t0 = q["datasource"], int(q["from"]) - int(q["from"]) % 1800
+
+                def val(t):
+                    if ds == "merit-nt":
+                        return 500.0 if t < dark0 else 70.0
+                    return 300.0 if t >= cut0 and len(events) > 1 else 1000.0
+                return {"data": [[{"entityName": "Iraq", "datasource": ds, "from": t0, "step": 1800,
+                                   "values": [val(t) for t in range(t0, int(q["until"]), 1800)]}]]}
+            return fetch
+
+        out, stats = ioda.fetch_ioda_live(fetch=fetcher([standing] + fresh), now=now)
+        self.assertEqual((stats["countries_checked"], stats["incidents_measured"]), (1, 2))
+        iq, = out
+        self.assertEqual(iq["indicator_id"], "BO-IND-1")
+        self.assertEqual((iq["bgp_drop_pct"], iq["probing_drop_pct"], iq["darknet_drop_pct"]), (70.0, 70.0, 0.0))
+        self.assertEqual((iq["start_time"], iq["duration_minutes"]), (ioda._iso(cut0), 180))
+        self.assertEqual(iq["ioda_datasources"], ["bgp", "ping-slash24"])
+        self.assertIn("70.0% connectivity drop", iq["summary"])
+
+        # With no fresh outage the standing darknet dip is still the country's record, as a single-signal dip.
+        out, stats = ioda.fetch_ioda_live(fetch=fetcher([standing]), now=now)
+        iq, = out
+        self.assertEqual((iq["indicator_id"], iq["single_signal"]), ("BO-IND-4", "merit-nt"))
+        self.assertEqual((iq["bgp_drop_pct"], iq["darknet_drop_pct"], iq["duration_minutes"]), (0.0, 86.0, 14 * 1440))
 
     def test_low_count_signal_never_sets_the_headline(self):
         # DR Congo, 14 Nov 2026: darknet 1.92 -> 0.31 published as an 83.8% drop while BGP moved 1.1%.
@@ -367,6 +427,33 @@ class TestTipsAndJudgments(unittest.TestCase):
             outage("GH", "2026-11-01T10:15:00Z", bgp=2.0, probing=30.0, darknet=0.0),
         ])
         self.assertEqual(cables.correlate_cable_corridors(outs), [])
+
+    def test_darknet_only_dips_do_not_make_corridor_alerts(self):
+        # 7 Dec 2026 review: darknet dips of 21-23% with BGP steady (under BO-IND-4's 25% line, so no indicator) in
+        # Yemen, Djibouti and Saudi Arabia made a Red Sea corridor item, which the feed publishes as a judgment.
+        outs = ioda.normalize_ioda_events([
+            outage("YE", "2026-11-01T10:00:00Z", bgp=0.5, probing=1.0, darknet=23.0),
+            outage("DJ", "2026-11-01T10:20:00Z", bgp=1.0, probing=0.0, darknet=21.0),
+            outage("SA", "2026-11-01T10:40:00Z", darknet=22.0),  # BGP and active probing not measured
+        ])
+        self.assertEqual([o["indicator_id"] for o in outs], [None, None, None])
+        self.assertEqual(cables.correlate_cable_corridors(outs), [])
+        # Nor does a tip near the corridor make one of them a BO-IND-5 item.
+        corr = next(c for c in cables.CABLE_CORRIDORS if c["id"] == "red-sea-bab-el-mandeb")
+        tip = {**self.TW_QUAKE, "countries": ["DJ"],
+               "_geometry": {"type": "Point", "coordinates": [corr["lon"], corr["lat"]]}}
+        self.assertEqual(cables.correlate_cable_corridors(outs, tips=[tip]), [])
+
+    def test_corridor_counts_and_names_bgp_and_probing_only(self):
+        outs = ioda.normalize_ioda_events([
+            outage("YE", "2026-11-01T10:00:00Z", bgp=31.0, probing=27.0, darknet=60.0),
+            outage("DJ", "2026-11-01T10:20:00Z", bgp=3.0, probing=22.0),
+        ])
+        red, = [a for a in cables.correlate_cable_corridors(outs) if a["corridor_id"] == "red-sea-bab-el-mandeb"]
+        self.assertEqual(red["indicator_ids"], ["BO-IND-2"])
+        self.assertEqual(red["mean_drop_pct"], 26.5)  # (31 + 22) / 2: Yemen's 60% darknet drop is not in the mean
+        self.assertIn("BGP or active-probing drops in YE (BGP -31.0%, active probing -27.0%), "
+                      "DJ (active probing -22.0% only) (mean of each country's larger drop -26.5%)", red["summary"])
 
     RISING = {"hours": 3, "from": "2026-11-01T09:00:00Z", "measurements": 600, "confirmed": 90, "anomalies": 60,
               "rate": 0.25, "expected_measurements": 900.0, "baseline_rate": 0.08, "baseline_days": 5,
