@@ -169,6 +169,13 @@ LANGUAGE_KEY = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/lan
 # The feed licence is Blackout's `terms` in the kit's suite registry, word for word, read from the vendored kit so the
 # two can't drift. Kit 0.4.5 (13 Nov 2026) appended each new source's licence as doctrine/sources.json states it.
 LICENCE = next(p["terms"] for p in vocab.load("programs")["programs"] if p["id"] == "blackout")
+# OONI's data licence is CC BY-NC-SA 4.0: material adapted from it is shared under the same licence. snapshot.json
+# carries this beside the licence and attribution.
+OONI_DERIVED = ("The censorship rows and each outage's ooni_window in this file are Blackout's own counts and rates, "
+                "adapted from OONI (Open Observatory of Network Interference) measurements, and are shared under "
+                "Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International "
+                "(https://creativecommons.org/licenses/by-nc-sa/4.0/). OONI's data licence: "
+                "https://github.com/ooni/license/blob/master/data/LICENSE.md")
 ATTRIBUTION = ("Blackout, The Intelligence Company. Data: OONI (Open Observatory of Network Interference), CC BY-NC-SA "
                "4.0; Georgia Tech IODA, credited as the source (IODA states no data licence); provider status feeds "
                "(AWS, Google Cloud, Google Workspace, Azure, Microsoft 365, Apple, Cloudflare, Akamai, Slack, Zoom, GitHub, "

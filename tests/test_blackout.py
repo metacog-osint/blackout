@@ -108,6 +108,16 @@ class TestDoctrineAndBuild(unittest.TestCase):
                      "Viasat MSS"):  # kit 0.6.7
             self.assertIn(lane, owns)
 
+    def test_snapshot_carries_its_own_licence_and_the_ooni_sharealike_statement(self):
+        """snapshot.json holds OONI-derived counts and rates (CC BY-NC-SA 4.0), so the file itself names the licence,
+        the attribution and the terms those figures are shared under, not only the page footer and the feed."""
+        snap = blackout_cli.build_snapshot()
+        self.assertEqual((snap["licence"], snap["attribution"]), (feed.LICENCE, feed.ATTRIBUTION))
+        self.assertIn("OONI", snap["attribution"])
+        for part in ("censorship rows", "ooni_window", "Attribution-NonCommercial-ShareAlike 4.0",
+                     "https://creativecommons.org/licenses/by-nc-sa/4.0/"):
+            self.assertIn(part, snap["ooni_derived"])
+
     def test_licence_claims_match_the_sources(self):
         # OONI data is CC BY-NC-SA 4.0 (github.com/ooni/license, data/LICENSE.md, read 12 Nov 2026); IODA states
         # no data licence. Nothing Blackout publishes may claim CC BY 4.0 for either.
