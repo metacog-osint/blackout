@@ -288,6 +288,11 @@ def build_snapshot(raw: dict | None = None) -> dict:
     return {
         "mode": raw.get("mode", "seed"),
         "generated_at": generated,
+        # The file's own terms, so a copy taken without the page or the feed still carries them: the feed's licence
+        # and attribution word for word, and what OONI's ShareAlike term asks of figures adapted from its data.
+        "licence": feed.LICENCE,
+        "attribution": feed.ATTRIBUTION,
+        "ooni_derived": feed.OONI_DERIVED,
         "outages": outages,
         "censorship": censorship,
         "corridor_alerts": corridor_alerts,
