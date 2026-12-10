@@ -119,6 +119,19 @@ class GhStore:
     def __init__(self, repo: str = REPO, runner=None):
         self.repo = repo
         self.run = runner or self._run
+        self._private = False
+
+    def check_private(self) -> None:
+        """Raise ArchiveError unless GitHub reports the target repo as private. Asked once, before the first write:
+        release assets in a public repo can be downloaded by anyone, and the licences behind these lanes bar public
+        redistribution. TIC_ARCHIVE_REPO can point the tool anywhere, so the target is checked, not assumed."""
+        if self._private:
+            return
+        vis = self.run(["api", f"repos/{self.repo}", "--jq", ".visibility"]).strip()
+        if vis != "private":
+            raise ArchiveError(f"{self.repo} is not a private repository (GitHub reports visibility "
+                               f"{vis or 'unknown'!r}); nothing is written to it")
+        self._private = True
 
     @staticmethod
     def _run(args: list[str]) -> str:
@@ -144,6 +157,7 @@ class GhStore:
         return found
 
     def create(self, tag: str) -> None:
+        self.check_private()
         try:
             self.run(["release", "create", tag, "-R", self.repo, "--title", tag, "--latest=false", "--notes",
                       "TIC private archive (tools/tic_archive.py). Licence-restricted: never redistribute."])
@@ -153,6 +167,7 @@ class GhStore:
                 raise
 
     def upload(self, tag: str, paths: list[Path]) -> None:
+        self.check_private()
         self.run(["release", "upload", tag, "-R", self.repo, *[str(p) for p in paths]])
 
     def download(self, tag: str, name: str, dest_dir: Path) -> Path:
