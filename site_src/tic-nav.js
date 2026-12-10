@@ -1,4 +1,4 @@
-/*! tic-nav.js v2.5 · The Intelligence Company house bar: a link home and a Programs menu · canonical copy:
+/*! tic-nav.js v2.5.2 · The Intelligence Company house bar: a link home and a Programs menu · canonical copy:
  *  the hub's site/shared/tic-nav.js (copy into each site with tic-nav.css; keep the version line).
  *  SPDX-License-Identifier: MIT. Copyright (c) 2026 The Intelligence Company. MIT in every repository it is
  *  copied into, whatever that repository's own licence.
@@ -29,6 +29,11 @@
  *    TicNav.minimized()      true when the bar is minimized
  *    TicNav.minimize(bool)   minimizes (true) or restores (false) it, and remembers the choice
  *  v1.13 (15 Nov 2026): Wake (shipping through maritime chokepoints, beta) in the Programs menu.
+ *
+ *  v2.5.2 (7 Dec 2026): a health state is read only if FRESH has it as its own key ("constructor" no longer passes),
+ *  and a health file whose programs is not a list is ignored.
+ *  v2.5.1 (29 Nov 2026): Orbit's entry reads what is in orbit and what changed, Launch's leads with
+ *    scheduled launches, and each names the links between the two sites.
  *
  *  v2.5 (27 Nov 2026): a page's skip link stays the first thing a keyboard reaches. When <body> opens with skip
  *  links (an <a> to a spot on the same page whose class begins "skip", as in <a class="skip" href="#main">), the bar
@@ -111,19 +116,19 @@
     { id: "blackout", name: "Blackout", href: "https://blackout.theintelligence.company", status: "beta", group: "layers", layer: "cyber",
       label: "Cyberspace · internet and power outages",
       short: "Where the lights go out and the internet goes dark, worldwide.",
-      long: "Where the lights go out and the internet goes dark: country outages from Georgia Tech IODA and Cloudflare Radar, censorship measurements from OONI, BGP hijacks and route leaks from Cloudflare Radar, the Zaporizhzhya nuclear plant's off-site power as the IAEA reports it, US power outages by county and US grid operators' demand against their own forecasts, a watch on the Starlink, Amazon, Microsoft and Google networks and on eleven providers' own status pages, and a hand-compiled register of submarine cable corridors. A drop is called a likely shutdown only when OONI shows blocking in the same country. Updated every four hours." },
+      long: "Where the lights go out and the internet goes dark: country outages from Georgia Tech IODA and Cloudflare Radar, censorship measurements from OONI, BGP hijacks and route leaks from Cloudflare Radar, the Zaporizhzhya nuclear plant's off-site power as the IAEA reports it, US power outages by county and US grid operators' demand against their own forecasts, a watch on the Starlink, Amazon, Microsoft and Google networks and on eleven providers' own status pages, and a hand-compiled register of submarine cable corridors. A drop is never called a shutdown: OONI measuring blocking rise in the outage's own hours supports one, and a drop alone may be a power or physical fault. Updated every four hours." },
     { id: "noisefloor", name: "Noisefloor", href: "https://noisefloor.theintelligence.company", status: "live", group: "layers", layer: "ems",
       label: "Spectrum · GPS interference",
       short: "Where GPS is being jammed or spoofed, mapped every day.",
       long: "Where GPS and other satellite navigation is jammed or spoofed, mapped every day from aircraft and ship position reports, with satellite and space-weather context." },
     { id: "orbit", name: "Orbit", href: "https://orbit.theintelligence.company", status: "beta", group: "layers", layer: "space",
       label: "Space · orbital activity",
-      short: "What changed in Earth orbit: launches, reentries, satellite catalog changes and the GEO belt.",
-      long: "What changed in Earth orbit, from public catalogs: orbital launches of the last 7 and 30 days, reentries, changes to the satellite catalog between Orbit's own readings, orbit changes in a watch list of satellites, and the GEO belt, with objects in orbit counted by owner. From Jonathan McDowell's GCAT (CC BY 4.0) and Space-Track. Scheduled launches are Launch's. Measurements and reports only; Orbit adds no judgment. Updated every six hours." },
+      short: "What is in Earth orbit and what changed: objects new to orbit, reentries, satellite catalog changes and the GEO belt.",
+      long: "What is in Earth orbit and what changed, from public catalogs: objects new to orbit in the last 7 and 30 days with each launch's payloads, reentries, changes to the satellite catalog between Orbit's own readings, orbit changes in a watch list of satellites, and the GEO belt, with objects in orbit counted by owner. Each launch links to its record on Launch, which holds the schedule. From Jonathan McDowell's GCAT (CC BY 4.0) and Space-Track. Measurements and reports only; Orbit adds no judgment. Updated every six hours." },
     { id: "launch", name: "Launch", href: "https://launch.theintelligence.company", status: "beta", group: "layers", layer: "space",
-      label: "Space · launch closures",
-      short: "Launch and reentry closure areas and scheduled launches: what is announced now, which launches coincide, and each pad's history.",
-      long: "Launch and reentry closure areas from official notices: the FAA's space-operations flight restrictions in force, the launches scheduled worldwide (Launch Library 2) and those that coincide with an announced closure area in time, in time and place, or as a launch since dated, a searchable history of closures since 2023 with each notice's own text, and where each pad's closures fall. Worldwide NOTAMs wait on FAA access." },
+      label: "Space · launches and closures",
+      short: "Scheduled launches and their closure areas: what is announced now, which launches coincide, and each pad's history.",
+      long: "Launches and the closure areas around them: launches scheduled from The Space Devs' Launch Library 2, the FAA's space-operations flight restrictions in force, scheduled launches that coincide with an announced closure area in time, in time and place, or as a launch since dated, a searchable history of launches since 2012 and closures since 2023 with each notice's own text, and where each pad's closures fall. Each orbital launch links to its objects on Orbit. Observations only; Launch makes no forecasts. Worldwide NOTAMs wait on FAA access." },
     { id: "cordon", name: "Cordon", href: "https://cordon.theintelligence.company", status: "beta", group: "layers", layer: "air",
       label: "Air · hazard notices",
       short: "Where authorities warn people away.",
@@ -342,12 +347,12 @@
     menu.append(btn, panel);
 
     function applyHealth(h) {
-      if (!h) return;
+      if (!h || !Array.isArray(h.programs)) return;
       var state = {};
       h.programs.forEach(function (x) { if (x && x.id) state[x.id] = x.state; });
       items.forEach(function (a) {
         var p = a._p, s = state[p.id];
-        if (!FRESH[s]) return;
+        if (typeof s !== "string" || !Object.prototype.hasOwnProperty.call(FRESH, s)) return;
         fresh[p.id] = s;
         var dot = el("span", "tic-house-dot f-" + s);
         dot.title = FRESH[s] + ", in COP's health check";
@@ -425,7 +430,7 @@
   }
 
   window.TicNav = {
-    version: "2.5", programs: PROGRAMS.slice(), mount: mount,
+    version: "2.5.2", programs: PROGRAMS.slice(), mount: mount,
     minimized: function () { return document.documentElement.classList.contains("tic-house-minimized"); },
     minimize: function (min) { if (setMini) setMini(min !== false, true); }
   };

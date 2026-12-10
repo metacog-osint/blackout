@@ -1,4 +1,4 @@
-/*! tic-related.js v1.0 · The Intelligence Company: "Elsewhere today", other layers' findings in the countries a
+/*! tic-related.js v1.0.1 · The Intelligence Company: "Elsewhere today", other layers' findings in the countries a
  *  page names, from COP's picture · canonical copy: the hub's site/shared/tic-related.js
  *  (copy into each site with tic-related.css; keep the version line).
  *  SPDX-License-Identifier: MIT. Copyright (c) 2026 The Intelligence Company. MIT in every repository it is
@@ -71,8 +71,17 @@
   function program(id, idx) {
     var list = (window.TicNav && window.TicNav.programs) || [];
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return { name: list[i].name, href: list[i].href, layer: list[i].layer };
+    if (!/^[a-z0-9-]+$/.test(String(id))) return null; // v1.0.1: an id builds a host name, so letters, digits, hyphens
     var p = idx.programs[id] || {};
     return { name: p.name || id, href: "https://" + id + ".theintelligence.company", layer: null };
+  }
+
+  // v1.0.1: an item's own link is used only on its program's origin (a prefix match let ".company.evil.example" by).
+  function openHref(link, base) {
+    try {
+      var u = new URL(link), b = new URL(base);
+      return u.protocol === "https:" && u.origin === b.origin ? link : base;
+    } catch (e) { return base; }
   }
 
   function countryName(cc, names) {
@@ -161,11 +170,12 @@
       var ul = el("ul", "tic-rel-list");
       spread(hits, MAX).forEach(function (r) {
         var p = program(r.program, idx);
+        if (!p) return;
         var t = tag(r, p);
         if (t === "Unusual") unusual = true;
         var places = (r.countries || []).filter(function (c) { return ccs.indexOf(c) >= 0; })
           .map(function (c) { return countryName(c, opts.names); });
-        var href = r.link && p.href && r.link.indexOf(p.href) === 0 ? r.link : p.href;
+        var href = r.link ? openHref(r.link, p.href) : p.href;
         var meta = [when(r), " · ", places.join(", ")];
         if (t) meta.push(" · ", el("span", "tic-rel-tag", [t]));
         ul.appendChild(el("li", "tic-rel-item" + (p.layer ? " tic-rel-l-" + p.layer : ""), [
@@ -256,6 +266,6 @@
     }
   }
 
-  window.TicRelated = { version: "1.0", render: function (t, o) { retime(); return render(t, o); }, _pick: pick, _decode: decode };
+  window.TicRelated = { version: "1.0.1", render: function (t, o) { retime(); return render(t, o); }, _pick: pick, _decode: decode, _openHref: openHref, _program: program };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", auto); else auto();
 })();
