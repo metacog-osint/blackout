@@ -35,8 +35,8 @@ def _rev21(props: dict, subject: str, start: str | None = None, end: str | None 
     return props
 
 
-# Darknet-only dips seen in many countries at once are one change at the telescope's side, not many outages (ideas#225:
-# on 23 Nov 2026, 13 of Blackout's 15 IODA items were darknet-only drops of 63-99% that opened 22-23 Nov, with BGP and
+# Darknet-only dips seen in many countries at once are one change at the telescope's side, not many outages (on
+# 23 Nov 2026, 13 of Blackout's 15 IODA items were darknet-only drops of 63-99% that opened 22-23 Nov, with BGP and
 # active probing steady in every one of those countries and the darknet flat in the US and Japan).
 TELESCOPE_MIN = 3   # countries whose darknet-only dips are open at one moment
 
@@ -132,7 +132,7 @@ def _telescope_feature(folded: list[dict], generated: str, valid_until: str, sta
     return {"type": "Feature", "geometry": None, "properties": props}
 
 
-# An item that stands out on under nine tenths of its window keeps its tier and says so (ideas#297, decided by default
+# An item that stands out on under nine tenths of its window keeps its tier and says so (since
 # 25 Nov 2026: a partial window still measured what it read; holding such items at routine would raise every lane's
 # own coverage line, a method change). COP's hours-covered check (cop tools/data_quality.py) lists them.
 COVERAGE_NAMED = 0.9
@@ -169,6 +169,13 @@ LANGUAGE_KEY = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/lan
 # The feed licence is Blackout's `terms` in the kit's suite registry, word for word, read from the vendored kit so the
 # two can't drift. Kit 0.4.5 (13 Nov 2026) appended each new source's licence as doctrine/sources.json states it.
 LICENCE = next(p["terms"] for p in vocab.load("programs")["programs"] if p["id"] == "blackout")
+# OONI's data licence is CC BY-NC-SA 4.0: material adapted from it is shared under the same licence. snapshot.json
+# carries this beside the licence and attribution.
+OONI_DERIVED = ("The censorship rows and each outage's ooni_window in this file are Blackout's own counts and rates, "
+                "adapted from OONI (Open Observatory of Network Interference) measurements, and are shared under "
+                "Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International "
+                "(https://creativecommons.org/licenses/by-nc-sa/4.0/). OONI's data licence: "
+                "https://github.com/ooni/license/blob/master/data/LICENSE.md")
 ATTRIBUTION = ("Blackout, The Intelligence Company. Data: OONI (Open Observatory of Network Interference), CC BY-NC-SA "
                "4.0; Georgia Tech IODA, credited as the source (IODA states no data licence); provider status feeds "
                "(AWS, Google Cloud, Google Workspace, Azure, Microsoft 365, Apple, Cloudflare, Akamai, Slack, Zoom, GitHub, "
@@ -1258,6 +1265,29 @@ def _day(iso_date: str | None) -> str:
     return f"{d.day} {d:%b %Y}"
 
 
+def resolved_features(snapshot: dict) -> list[dict]:
+    """Provider incidents that ended in the last day (snapshot `provider_resolved`), built like the open items, for the
+    history log only (the kit's `caught` items). Each is valid until the time the provider says it ended; the log
+    skips any it already followed while open. None from a snapshot that isn't live."""
+    if snapshot.get("mode") != "live":
+        return []
+    generated = snapshot["generated_at"]
+    ended = {}
+    for inc in snapshot.get("provider_resolved") or []:
+        ended[(inc["feed"], str(inc["incident_id"]))] = inc
+    out = []
+    for inc in ended.values():
+        feats = _provider_features({"provider_incidents": [{**inc, "long_running": False}]}, generated,
+                                   inc["resolved_at"], "actual")
+        for ft in feats:
+            p = ft["properties"]
+            p["summary"] = p["summary"].replace(
+                "status feed lists this incident as open",
+                f"status feed lists this incident as ended at {inc['resolved_at']}", 1)
+            out.append(ft)
+    return out
+
+
 def _znpp_feature(snapshot: dict, generated: str, valid_until: str, status: str) -> list[dict]:
     """Zaporizhzhya NPP off-site power (BO-IND-13), as the IAEA's newest numbered update states it, quoted."""
     z = snapshot.get("znpp")
@@ -1603,12 +1633,14 @@ LANES = [SRC_IODA["id"], SRC_OONI["id"], SRC_RADAR["id"], SRC_RADAR_BGP["id"], S
          SRC_ODIN["id"], SRC_BLACK_MARBLE["id"], SRC_EIA["id"], SRC_CABLES["id"], *STATUS_LANES.values(),
          SRC_FAA["id"], SRC_BLUESKY["id"], SRC_GDELT["id"], SRC_NETBLOCKS["id"], SRC_SATCOM["id"]]
 # Problems that are not a source read: tips cite other programs' items, Citizen Lab only names OONI's test lists, and
-# these two are notes about one record's place, not a failed read.
+# these are notes about one record's place or, for the Earthdata token, an early warning of its expiry (an expired
+# token fails the tile reads themselves), not a failed read.
 # trends reads IODA and Radar a second time, for the 60-day series (trends.json): its failure leaves the series' own
 # fields null and says so there, and never marks the live lanes failed.
 NOT_A_LANE = ("tips", "citizenlab", "trends")
 DATA_NOTES = (("odin:odin-county", "not in the Gazetteer"), ("eia:eia-places", "has no point in eia.PLACES"),
-              ("faa", "the FAA's page says NO Advisory"), ("iaea:iaea-rss", iaea.RSS_NOTE))
+              ("faa", "the FAA's page says NO Advisory"), ("iaea:iaea-rss", iaea.RSS_NOTE),
+              ("blackmarble:earthdata-token", "the Earthdata token expires "))
 
 
 def problem_lanes(problem: dict) -> set[str] | None:
@@ -1793,7 +1825,7 @@ def build_feed(snapshot: dict) -> dict:
         # A shutdown reading needs IODA and OONI together, and the OONI line must move with the event: blocking in the
         # outage's own hours at BO-IND-3's line and at least twice the same hours' rate over the 5 days before. A
         # country's standing censorship rate is not evidence about this outage (15 Nov 2026 review). The reading is
-        # published as an observation with no probability until Verdict has scored the rule (Tom, 16 Nov 2026).
+        # published as an observation with no probability until Verdict has scored the rule (16 Nov 2026).
         supported = ind_id == "BO-IND-1" and not corridor and bool(win) and win.get("rising_blocking")
         if win:
             srcs.append({**SRC_OONI, "accessed_at": generated})
@@ -1819,7 +1851,7 @@ def build_feed(snapshot: dict) -> dict:
             if not supported:
                 direction = "neutral"
 
-        # coverage_fraction is the kit's share of expected observations received (ideas#297): the headline signal's
+        # coverage_fraction is the kit's share of expected observations received: the headline signal's
         # readings in the event's hours against the steps its series holds there. Before 25 Nov 2026 it carried a
         # fixed weight (0.45, 0.55 or 0.8), which COP's hours-covered check read as missing hours.
         cov_d = o.get("coverage") or {}
@@ -1967,6 +1999,12 @@ def build_feed(snapshot: dict) -> dict:
     # 8. Satellite networks' traffic drops against their weekday-matched normal (BO-IND-21): the network's own traffic.
     features += _satcom_features(snapshot, generated, valid_until, status)
     _place_and_lane(features)
+    # The run is stamped with its Worker slot and a source can be read a few minutes later; the contract does not
+    # let data_as_of be after published_at, so no item is dated later than the run that published it.
+    for f in features:
+        pr = f["properties"]
+        if pr.get("data_as_of") and pr.get("published_at") and pr["data_as_of"] > pr["published_at"]:
+            pr["data_as_of"] = pr["published_at"]
 
     return {
         "type": "FeatureCollection",

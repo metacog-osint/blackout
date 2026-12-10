@@ -17,6 +17,7 @@ import tempfile
 import threading
 import unittest
 import urllib.parse
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -56,6 +57,8 @@ def outage(cc: str, start: str, bgp=None, probing=None, darknet=None, minutes=12
     return {"country": cc, "start_time": start, "duration_minutes": minutes, "bgp_drop_pct": bgp,
             "probing_drop_pct": probing, "darknet_drop_pct": darknet, **extra}
 
+
+ZNPP_LAST = '{"number": 370, "date": "2026-11-28", "state": "single", "quotes": ["one line"]}'
 
 class _FakeResp:
     def __init__(self, body: dict):
@@ -104,6 +107,16 @@ class TestDoctrineAndBuild(unittest.TestCase):
                      "NetBlocks' reports", "daily outage series",  # kit 0.6.5
                      "Viasat MSS"):  # kit 0.6.7
             self.assertIn(lane, owns)
+
+    def test_snapshot_carries_its_own_licence_and_the_ooni_sharealike_statement(self):
+        """snapshot.json holds OONI-derived counts and rates (CC BY-NC-SA 4.0), so the file itself names the licence,
+        the attribution and the terms those figures are shared under, not only the page footer and the feed."""
+        snap = blackout_cli.build_snapshot()
+        self.assertEqual((snap["licence"], snap["attribution"]), (feed.LICENCE, feed.ATTRIBUTION))
+        self.assertIn("OONI", snap["attribution"])
+        for part in ("censorship rows", "ooni_window", "Attribution-NonCommercial-ShareAlike 4.0",
+                     "https://creativecommons.org/licenses/by-nc-sa/4.0/"):
+            self.assertIn(part, snap["ooni_derived"])
 
     def test_licence_claims_match_the_sources(self):
         # OONI data is CC BY-NC-SA 4.0 (github.com/ooni/license, data/LICENSE.md, read 12 Nov 2026); IODA states
@@ -240,11 +253,13 @@ class TestBannerDataNotes(unittest.TestCase):
 class TestIoda(unittest.TestCase):
     def test_live_ioda_replay_measures_real_drops(self):
         out, stats = ioda.fetch_ioda_live(fetch=fixture_fetch, now=FIXTURE["now"])
-        self.assertEqual(stats["countries_checked"], 3)
+        self.assertEqual((stats["countries_checked"], stats["incidents_measured"]), (3, 4))
         self.assertEqual(stats["problems"], [])
         by = {o["country"]: o for o in out}
         # Seychelles' darknet "48% drop" was 0.29 -> 0.15 sources a bin: under the floor, so SC is not kept at all.
-        self.assertEqual(set(by), {"TN", "VE"})
+        # Venezuela's two BGP events, 8 hours apart, are two incidents: 6.2% over 75 min and 19.6% over 710 min, both
+        # under the 20% line (one span from the first start to the read measured 20.4%).
+        self.assertEqual(set(by), {"TN"})
         self.assertEqual(len({o["id"] for o in out}), len(out))
 
         tn = by["TN"]  # active probing fell 38% for 65 min while BGP moved 8.6%
@@ -255,9 +270,6 @@ class TestIoda(unittest.TestCase):
         self.assertEqual(tn["indicator_id"], "BO-IND-1")
         self.assertEqual(tn["ioda_score"], 558.4)
 
-
-        ve = by["VE"]  # 20.4% BGP drop: kept for corridor correlation, below BO-IND-1
-        self.assertIsNone(ve["indicator_id"])
 
         # IODA's score is a magnitude, never shown as a percentage drop.
         self.assertTrue(all(o["drop_pct"] < 60 for o in out))
@@ -270,9 +282,70 @@ class TestIoda(unittest.TestCase):
         m = ioda.signal_drop({"from": t0, "step": step, "values": values}, start, start + 4 * step)
         self.assertEqual(m["drop_pct"], 50.0)
         self.assertEqual(m["points"], 3)
-        self.assertEqual(m["expected"], 4)  # one of the window's four steps had no value: coverage 0.75 (ideas#297)
+        self.assertEqual(m["expected"], 4)  # one of the window's four steps had no value: coverage 0.75
         self.assertIsNone(m["zscore"])  # flat baseline: no spread, so no z-score rather than an invented one
         self.assertIsNone(ioda.signal_drop({"from": start, "step": step, "values": [50.0] * 4}, start, start + 4 * step))
+
+    def test_incidents_keep_a_fresh_event_apart_from_a_standing_one(self):
+        """The event patterns IODA listed on 9 Dec 2026 (offsets in seconds before the read, datasource, seconds)."""
+        def evs(*rows):
+            return [{"start": -ago, "end": -ago + dur, "datasource": ds, "score": 1.0} for ago, ds, dur in rows]
+        # French Polynesia: active probing down for 5.9 days, then a BGP event 4.6 h before the read.
+        pf = ioda.incidents(evs((510480, "ping-slash24", 510480), (16560, "bgp", 14100)))
+        self.assertEqual([(g["start"], sorted(g["datasources"])) for g in pf],
+                         [(-510480, ["ping-slash24"]), (-16560, ["bgp"])])
+        # Paraguay: probing and BGP fell half an hour apart (one incident); a 40-minute BGP event 2.6 h after the
+        # first BGP event ended is another.
+        py = ioda.incidents(evs((64080, "ping-slash24", 64080), (62280, "bgp", 32100), (20880, "bgp", 2400)))
+        self.assertEqual([(g["start"], g["end"], sorted(g["datasources"])) for g in py],
+                         [(-64080, 0, ["bgp", "ping-slash24"]), (-20880, -18480, ["bgp"])])
+        # Mali: one BGP fall reported as three events 40 minutes apart is one incident.
+        ml = ioda.incidents(evs((354960, "bgp", 270600), (81720, "bgp", 55500), (23760, "bgp", 20100)))
+        self.assertEqual([(g["start"], g["end"]) for g in ml], [(-354960, -3660)])
+
+    def test_a_fresh_outage_inside_a_standing_event_is_measured_over_its_own_hours(self):
+        # 7 Dec 2026 review: every event of a country was merged into one span. Iraq with a darknet event open for
+        # 14 days and a 3-hour BGP and probing fall to 30% of normal came out BO-IND-4, "BGP no drop".
+        now = 1_797_000_000 - 1_797_000_000 % 1800
+        dark0, cut0 = now - 14 * 86400, now - 3 * 3600
+
+        def ev(ds, start, dur, score):  # the fields of a recorded /outages/events row that the collector reads
+            return {"location": "country/IQ", "start": start, "duration": dur, "datasource": ds, "score": score,
+                    "location_name": "Iraq"}
+
+        standing = ev("merit-nt", dark0, now - dark0, 90000.0)
+        fresh = [ev("bgp", cut0, 3 * 3600, 800.0), ev("ping-slash24", cut0 + 600, 3 * 3600 - 600, 900.0)]
+
+        def fetcher(events):
+            def fetch(url):
+                u = urllib.parse.urlparse(url)
+                q = dict(urllib.parse.parse_qsl(u.query))
+                if u.path.endswith("/outages/events"):
+                    return {"data": events}
+                ds, t0 = q["datasource"], int(q["from"]) - int(q["from"]) % 1800
+
+                def val(t):
+                    if ds == "merit-nt":
+                        return 500.0 if t < dark0 else 70.0
+                    return 300.0 if t >= cut0 and len(events) > 1 else 1000.0
+                return {"data": [[{"entityName": "Iraq", "datasource": ds, "from": t0, "step": 1800,
+                                   "values": [val(t) for t in range(t0, int(q["until"]), 1800)]}]]}
+            return fetch
+
+        out, stats = ioda.fetch_ioda_live(fetch=fetcher([standing] + fresh), now=now)
+        self.assertEqual((stats["countries_checked"], stats["incidents_measured"]), (1, 2))
+        iq, = out
+        self.assertEqual(iq["indicator_id"], "BO-IND-1")
+        self.assertEqual((iq["bgp_drop_pct"], iq["probing_drop_pct"], iq["darknet_drop_pct"]), (70.0, 70.0, 0.0))
+        self.assertEqual((iq["start_time"], iq["duration_minutes"]), (ioda._iso(cut0), 180))
+        self.assertEqual(iq["ioda_datasources"], ["bgp", "ping-slash24"])
+        self.assertIn("70.0% connectivity drop", iq["summary"])
+
+        # With no fresh outage the standing darknet dip is still the country's record, as a single-signal dip.
+        out, stats = ioda.fetch_ioda_live(fetch=fetcher([standing]), now=now)
+        iq, = out
+        self.assertEqual((iq["indicator_id"], iq["single_signal"]), ("BO-IND-4", "merit-nt"))
+        self.assertEqual((iq["bgp_drop_pct"], iq["darknet_drop_pct"], iq["duration_minutes"]), (0.0, 86.0, 14 * 1440))
 
     def test_low_count_signal_never_sets_the_headline(self):
         # DR Congo, 14 Nov 2026: darknet 1.92 -> 0.31 published as an 83.8% drop while BGP moved 1.1%.
@@ -378,6 +451,33 @@ class TestTipsAndJudgments(unittest.TestCase):
         ])
         self.assertEqual(cables.correlate_cable_corridors(outs), [])
 
+    def test_darknet_only_dips_do_not_make_corridor_alerts(self):
+        # 7 Dec 2026 review: darknet dips of 21-23% with BGP steady (under BO-IND-4's 25% line, so no indicator) in
+        # Yemen, Djibouti and Saudi Arabia made a Red Sea corridor item, which the feed publishes as a judgment.
+        outs = ioda.normalize_ioda_events([
+            outage("YE", "2026-11-01T10:00:00Z", bgp=0.5, probing=1.0, darknet=23.0),
+            outage("DJ", "2026-11-01T10:20:00Z", bgp=1.0, probing=0.0, darknet=21.0),
+            outage("SA", "2026-11-01T10:40:00Z", darknet=22.0),  # BGP and active probing not measured
+        ])
+        self.assertEqual([o["indicator_id"] for o in outs], [None, None, None])
+        self.assertEqual(cables.correlate_cable_corridors(outs), [])
+        # Nor does a tip near the corridor make one of them a BO-IND-5 item.
+        corr = next(c for c in cables.CABLE_CORRIDORS if c["id"] == "red-sea-bab-el-mandeb")
+        tip = {**self.TW_QUAKE, "countries": ["DJ"],
+               "_geometry": {"type": "Point", "coordinates": [corr["lon"], corr["lat"]]}}
+        self.assertEqual(cables.correlate_cable_corridors(outs, tips=[tip]), [])
+
+    def test_corridor_counts_and_names_bgp_and_probing_only(self):
+        outs = ioda.normalize_ioda_events([
+            outage("YE", "2026-11-01T10:00:00Z", bgp=31.0, probing=27.0, darknet=60.0),
+            outage("DJ", "2026-11-01T10:20:00Z", bgp=3.0, probing=22.0),
+        ])
+        red, = [a for a in cables.correlate_cable_corridors(outs) if a["corridor_id"] == "red-sea-bab-el-mandeb"]
+        self.assertEqual(red["indicator_ids"], ["BO-IND-2"])
+        self.assertEqual(red["mean_drop_pct"], 26.5)  # (31 + 22) / 2: Yemen's 60% darknet drop is not in the mean
+        self.assertIn("BGP or active-probing drops in YE (BGP -31.0%, active probing -27.0%), "
+                      "DJ (active probing -22.0% only) (mean of each country's larger drop -26.5%)", red["summary"])
+
     RISING = {"hours": 3, "from": "2026-11-01T09:00:00Z", "measurements": 600, "confirmed": 90, "anomalies": 60,
               "rate": 0.25, "expected_measurements": 900.0, "baseline_rate": 0.08, "baseline_days": 5,
               "rising_blocking": True}
@@ -400,7 +500,7 @@ class TestTipsAndJudgments(unittest.TestCase):
         self.assertEqual(ir["status"], "actual")
         self.assertEqual(ir["hypothesis_id"], "BO-H-1A")
         # Blocking rose in the outage's own hours: supports a shutdown, published with no probability until Verdict
-        # has scored the rule (Tom, 16 Nov 2026).
+        # has scored the rule (16 Nov 2026).
         self.assertEqual((ir["kind"], ir["tier"], ir["direction"]), ("observation", "anomaly", "supports"))
         self.assertNotIn("probability", ir)
         self.assertIn("no probability", ir["summary"])
@@ -479,7 +579,7 @@ class TestTipsAndJudgments(unittest.TestCase):
 
 
 class SingleSignalTests(unittest.TestCase):
-    """ideas#225: one moved signal is named, never called a connectivity drop; a darknet change seen in many countries
+    """One moved signal is named, never called a connectivity drop; a darknet change seen in many countries
     at once is one note."""
 
     def test_one_moved_signal_is_named(self):
@@ -534,7 +634,7 @@ class SingleSignalTests(unittest.TestCase):
 
 
 class CoverageTests(unittest.TestCase):
-    """ideas#297: coverage_fraction is the share of expected readings; an anomaly under 0.9 keeps its tier and says so."""
+    """coverage_fraction is the share of expected readings; an anomaly under 0.9 keeps its tier and says so."""
 
     def _items(self, coverage):
         raw = {"mode": "live", "generated_at": "2026-11-24T05:00:00Z",
@@ -588,7 +688,7 @@ def status_fetch(files: dict, fail: tuple = ()):
 
 
 LIVE_FEEDS = {"aws": "aws_all_2026-11-12.rss", "gcp": "gcp_incidents_2026-11-12.json",
-              "azure": "azure_feed_2026-11-12.rss", "starlink": "starlink_summary_2026-11-12.json",
+              "azure": "azure_feed_2026-11-12.rss", "starlink": "starlink_history_2026-12-03.rss",
               "m365": "mscloud_posts_mac_2026-11-12.json",
               # Recorded 00:56-00:58 UTC 13 Nov 2026 (MANIFEST.json).
               "cloudflare": "cloudflare_unresolved_2026-11-13.json", "gworkspace": "gworkspace_incidents_2026-11-13.json",
@@ -599,6 +699,87 @@ LIVE_FEEDS = {"aws": "aws_all_2026-11-12.rss", "gcp": "gcp_incidents_2026-11-12.
               # Recorded 21:56 UTC 20 Nov 2026 (MANIFEST.json).
               "viasat-mss": "viasat_mss_history_2026-11-20.rss"}
 KPUNET = [{"asn": 32204, "provider": "kpunet", "label": "KPUNET"}]
+
+
+class TestResolvedIncidents(unittest.TestCase):
+    """Incidents that opened and ended between runs reach the history log (the kit's caught items)."""
+
+    def test_recorded_feeds_give_only_incidents_ended_since(self):
+        def got(fmt, name, since):
+            return status_feeds.RESOLVED[fmt]((STATUS / name).read_bytes(), datetime.fromisoformat(since))
+
+        slack = got("slack_json", "slack_history_2026-11-13.json", "2026-11-11T00:00:00+00:00")
+        self.assertEqual([i["incident_id"] for i in slack], ["1583"])
+        self.assertEqual(slack[0]["resolved_at"], "2026-11-11T18:58:05Z")
+        self.assertEqual(got("slack_json", "slack_history_2026-11-13.json", "2026-11-12T00:00:00+00:00"), [])
+        gcp = got("gcp_json", "gcp_incidents_2026-11-12.json", "2026-10-20T00:00:00+00:00")
+        self.assertEqual([i["resolved_at"] for i in gcp], ["2026-10-20T12:08:00Z"])
+        cf = got("cloudflare_json", "cloudflare_incidents_2026-11-27.json", "2026-11-26T00:00:00+00:00")
+        self.assertTrue(all(status_feeds.cloudflare_core(i) and i["resolved_at"] >= "2026-11-26" for i in cf))
+        self.assertTrue(cf)
+        apple = got("apple_json", "apple_system_status_wayback_20250624202139.json", "2025-06-24T00:00:00+00:00")
+        self.assertIn("1000004963", [i["incident_id"] for i in apple])
+        self.assertNotIn("message", json.dumps(apple).replace("messageId", ""))
+        gh = got("statuspage_rss", "github_history_2026-11-17.rss", "2026-11-16T00:00:00+00:00")
+        self.assertTrue(gh)
+        self.assertTrue(all(i["resolved_at"] >= "2026-11-16" and i["started_at"] <= i["resolved_at"] for i in gh))
+
+    def test_aws_closed_event_keeps_the_id_it_had_while_open(self):
+        item = ("<item><title>{t}</title><link>https://status.aws.amazon.com/</link><pubDate>{d}</pubDate>"
+                "<guid>https://status.aws.amazon.com/#ec2-us-east-1_{n}</guid></item>")
+        opened = item.format(t="Service impact: errors", d="Thu, 12 Nov 2026 01:00:00 GMT", n=1)
+        closed = item.format(t="Service is operating normally: resolved", d="Thu, 12 Nov 2026 03:00:00 GMT", n=2)
+        rss = lambda *x: f"<rss><channel>{''.join(x)}</channel></rss>".encode()
+        since = datetime.fromisoformat("2026-11-12T00:00:00+00:00")
+        was = status_feeds.parse_aws_rss(rss(opened))[0]
+        done = status_feeds.resolved_aws_rss(rss(closed, opened), since)
+        self.assertEqual([(i["incident_id"], i["resolved_at"]) for i in done],
+                         [(was["incident_id"], "2026-11-12T03:00:00Z")])
+        self.assertEqual(status_feeds.parse_aws_rss(rss(closed, opened)), [])
+        self.assertEqual(status_feeds.resolved_aws_rss(rss(closed), since), [])
+
+    def test_a_resolved_read_that_fails_leaves_the_feed_read(self):
+        def fetch(url):
+            if url.endswith("/history"):
+                raise OSError("history down")
+            return (STATUS / LIVE_FEEDS["slack"]).read_bytes()
+        ended = []
+        slack = [status_feeds.FEED_BY_ID["slack"]]
+        _, feeds, problems = status_feeds.fetch_status_feeds(slack, fetch=fetch, resolved=ended)
+        self.assertEqual((feeds[0]["read"], problems, ended), (True, [], []))
+
+    def test_history_logs_an_incident_resolved_between_runs_once(self):
+        slack = [status_feeds.FEED_BY_ID["slack"]]
+
+        def fetch(url):
+            name = "slack_history_2026-11-13.json" if url.endswith("/history") else LIVE_FEEDS["slack"]
+            return (STATUS / name).read_bytes()
+        ended = []
+        incs, feeds, _ = status_feeds.fetch_status_feeds(
+            slack, fetch=fetch, resolved=ended, now=datetime.fromisoformat("2026-11-11T20:00:00+00:00"))
+        raw = {"mode": "live", "generated_at": "2026-11-11T20:00:00Z", "raw_outages": [], "raw_ooni": [],
+               "raw_tips": [], "provider_incidents": incs, "provider_feeds": feeds, "provider_resolved": ended}
+        snap = blackout_cli.build_snapshot(raw)
+        caught = feed.resolved_features(snap)
+        self.assertEqual([f["properties"]["valid_until"] for f in caught], ["2026-11-11T18:58:05Z"])
+        self.assertIn("lists this incident as ended at", caught[0]["properties"]["summary"])
+        root = Path(tempfile.mkdtemp())
+        try:
+            (root / "data").mkdir()
+            (root / "site" / "data").mkdir(parents=True)
+            (root / "data" / "snapshot.json").write_text(json.dumps(snap), encoding="utf-8")
+            built = json.dumps(feed.build_feed(snap))
+            logged = []
+            for _ in range(2):
+                (root / "site" / "data" / "feed.geojson").write_text(built, encoding="utf-8")
+                self.assertEqual(blackout_cli.log_history(root), 0)
+                logged = [json.loads(s) for p in (root / "history" / "log").rglob("*.jsonl")
+                          for s in p.read_text(encoding="utf-8").splitlines()]
+            mine = [x for x in logged if x.get("seen_live") is False]
+            self.assertEqual([x["change"] for x in mine], ["new", "ended"])
+            self.assertEqual(mine[1]["ended_at"], "2026-11-11T18:58:05Z")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
 
 
 class TestAsnWatch(unittest.TestCase):
@@ -745,6 +926,15 @@ class TestStatusFeeds(unittest.TestCase):
             status_feeds.parse_mscloud_json(b'{"Id": "x", "Title": "t"}')
 
     def test_statuspage_starlink_empty_and_unmaintained(self):
+        rss = (STATUS / "starlink_history_2026-12-03.rss").read_bytes()
+        self.assertEqual(status_feeds.parse_statuspage_rss(rss), [])
+        self.assertEqual(status_feeds.FEED_BY_ID["starlink"]["format"], "statuspage_rss")
+        self.assertNotIn("/api/", status_feeds.FEED_BY_ID["starlink"]["url"])  # robots.txt disallows /api/
+        # Its one incident, timed in EDT: Apr 21 21:12 to Apr 22 21:15 EDT.
+        done = status_feeds.resolved_statuspage_rss(rss, datetime.fromisoformat("2022-04-01T00:00:00+00:00"))
+        self.assertEqual([(i["incident_id"], i["started_at"], i["resolved_at"]) for i in done],
+                         [("ydvm52x5j16f", "2022-04-22T01:12:00Z", "2022-04-23T01:15:00Z")])
+        self.assertEqual(status_feeds.resolved_statuspage_rss(rss, datetime.fromisoformat("2026-12-01T00:00:00+00:00")), [])
         self.assertEqual(status_feeds.parse_statuspage((STATUS / "starlink_summary_2026-11-12.json").read_bytes()), [])
         hist = json.loads((STATUS / "starlink_incidents_2026-11-12.json").read_text(encoding="utf-8"))["incidents"]
         self.assertEqual([i["created_at"][:10] for i in hist], ["2022-04-21"])  # its whole history
@@ -1177,7 +1367,7 @@ class TestRadar(unittest.TestCase):
 
     def test_an_outage_named_by_network_only_takes_the_networks_country_and_says_so(self):
         # Recorded 20 Nov 2026 (tests/fixtures/trends): 1752 names no location, only AS15796 (SALT-CH), whose
-        # asnsDetails location is CH. It was published as "Location not given, AS15796" before item 3 of ideas#104.
+        # asnsDetails location is CH. It was published as "Location not given, AS15796" before the network's country was used.
         import gzip
         data = json.loads(gzip.open(ROOT / "tests" / "fixtures" / "trends" / "radar_outages.json.gz", "rt",
                                     encoding="utf-8").read())
@@ -1217,6 +1407,25 @@ class TestRadar(unittest.TestCase):
 
 
 class TestCollect(unittest.TestCase):
+    def test_last_iaea_reading_comes_from_the_last_live_snapshot_only(self):
+        last = json.loads(ZNPP_LAST)
+        for snap, want in (({"mode": "live", "znpp": last}, last), ({"mode": "live", "znpp": None, "znpp_last_good": last}, last),
+                           ({"mode": "seed", "znpp": last}, None), ({"mode": "live", "znpp": None}, None)):
+            with mock.patch.object(blackout_cli, "_published_json", return_value=snap):
+                self.assertEqual(blackout_cli.previous_znpp(), want)
+        with mock.patch.object(blackout_cli, "_published_json", side_effect=OSError("down")):
+            self.assertIsNone(blackout_cli.previous_znpp())
+
+    def test_page_words_a_failed_read_plainly_and_counts_in_plain_plurals(self):
+        app = (ROOT / "site_src" / "app.js").read_text(encoding="utf-8")
+        for old in ("problem(s)", "update(s)"):
+            self.assertNotIn(old, app)
+        self.assertIn('plural(problems.length, "problem")', app)
+        self.assertIn('plural(i.updates, "update")', app)
+        self.assertIn("S.snap.znpp_last_good ? znppLastGood(S.snap.znpp_last_good)", app)
+        self.assertIn(".map((p) => plainError(p.error))", app)
+        self.assertNotIn("too coarse to flag:", (ROOT / "blackout" / "satcom.py").read_text(encoding="utf-8"))
+
     @mock.patch.object(blackout_cli.satcom, "fetch_traffic", side_effect=OSError("satcom down"))
     @mock.patch.object(blackout_cli.netblocks, "fetch", side_effect=OSError("bluesky appview down"))
     def test_live_collect_never_falls_back_to_seed(self, _netblocks, _satcom):
@@ -1228,7 +1437,10 @@ class TestCollect(unittest.TestCase):
                     mock.patch.object(asn_watch, "fetch_asn_watch", side_effect=OSError("ioda asn down")), \
                     mock.patch.object(status_feeds, "fetch_status_feeds", side_effect=OSError("feeds down")), \
                     mock.patch.object(radar, "fetch_radar", side_effect=OSError("radar down")),                     mock.patch.object(bgp, "fetch_bgp", side_effect=OSError("radar bgp down")),                     mock.patch.object(iaea, "fetch_znpp", side_effect=OSError("iaea down")),                     mock.patch.object(stop, "fetch_stop", side_effect=OSError("sheet down")), mock.patch.object(odin, "fetch_odin", side_effect=OSError("odin down")), mock.patch.object(blackmarble, "fetch_blackmarble", side_effect=OSError("nasa down")), mock.patch.object(blackout_cli, "previous_nights", return_value=None), mock.patch.object(citizenlab, "fetch_testlists", side_effect=OSError("github down")), mock.patch.object(eia, "fetch_eia", side_effect=OSError("eia down")), \
-                    mock.patch.object(blackout_cli, "previous_eia_hours", return_value=None), \
+                    mock.patch.multiple(blackout_cli, previous_eia_hours=mock.Mock(return_value=None),
+                                        previous_trends=mock.Mock(return_value=None),
+                                        previous_netblocks=mock.Mock(return_value=None),
+                                        previous_znpp=mock.Mock(return_value=json.loads(ZNPP_LAST))), \
                     mock.patch.object(faa, "fetch_faa", side_effect=OSError("faa down")),                     mock.patch.object(bluesky, "fetch_bluesky", side_effect=OSError("bluesky down")),                     mock.patch.object(blackout_cli, "previous_gdelt_counts", return_value=None),                     mock.patch.object(gdelt, "fetch_gdelt", side_effect=OSError("gdelt down")),                     mock.patch.object(blackout_cli.trends, "fetch", side_effect=OSError("trends down")):
                 snap = blackout_cli.collect(live=True)
             self.assertEqual(snap["mode"], "live")
@@ -1243,6 +1455,10 @@ class TestCollect(unittest.TestCase):
             self.assertIsNone(snap["radar"])
             self.assertIsNone(snap["bgp"])
             self.assertIsNone(snap["znpp"])
+            # The failed IAEA read keeps the last published reading for the page, dated, and no feed item from it.
+            self.assertEqual(snap["znpp_last_good"], json.loads(ZNPP_LAST))
+            self.assertFalse(any("znpp" in (f["properties"].get("id") or "")
+                                 for f in feed.build_feed(snap)["features"]))
             self.assertIsNone(snap["stop"])
             self.assertIsNone(snap["odin"])
             self.assertIsNone(snap["nightlights"])
@@ -1262,7 +1478,7 @@ class TestCollect(unittest.TestCase):
 
 
 class SourceBudgetTests(unittest.TestCase):
-    """ideas#308: a source that never answers is let go at its time budget and listed as a problem."""
+    """A source that never answers is let go at its time budget and listed as a problem."""
 
     def tearDown(self):
         blackout_cli.LET_GO.clear()  # main() exits at once when a source was let go; tests never reach it
@@ -1306,7 +1522,8 @@ class SourceBudgetTests(unittest.TestCase):
                 stack.enter_context(mock.patch.object(blackout_cli, "SOURCE_BUDGET_S", 0.3))
                 for mod, name in down:
                     stack.enter_context(mock.patch.object(mod, name, side_effect=OSError(f"{name} down")))
-                for name in ("previous_nights", "previous_eia_hours", "previous_gdelt_counts"):
+                for name in ("previous_nights", "previous_eia_hours", "previous_gdelt_counts", "previous_trends",
+                             "previous_netblocks", "previous_znpp"):
                     stack.enter_context(mock.patch.object(blackout_cli, name, return_value=None))
                 stack.enter_context(mock.patch.object(blackout_cli.netblocks, "fetch",
                                                       side_effect=lambda: hang.wait(5)))
@@ -1340,7 +1557,7 @@ class DurationTextTests(unittest.TestCase):
 
 
 class TestOutageReading(unittest.TestCase):
-    """Today's reading separates drops that met BO-IND-1 from single-source dips (ideas#261, 24 Nov 2026)."""
+    """Today's reading separates drops that met BO-IND-1 from single-source dips (24 Nov 2026)."""
 
     def reading(self, total, ind1):
         import json
@@ -1421,6 +1638,22 @@ class TestSourceHealth(unittest.TestCase):
             {"source": "odin:odin-county", "error": "county FIPS not in the Gazetteer: 99999"},
             {"source": "eia:eia-places", "error": "XYZ has no point in eia.PLACES"}))
         self.assertTrue(all(v["state"] == "fresh" for v in h.values()))
+
+    def test_an_early_token_warning_fails_nothing(self):
+        import base64
+        from datetime import datetime, timedelta, timezone
+        from blackout import blackmarble
+        now = datetime(2026, 12, 7, tzinfo=timezone.utc)
+        claim = json.dumps({"exp": int((now + timedelta(days=13)).timestamp())}).encode()
+        tok = f"x.{base64.urlsafe_b64encode(claim).decode().rstrip('=')}.x"
+        _, problems = blackmarble.fetch_blackmarble(now=now, tok=tok, max_new=0)
+        self.assertEqual([p["endpoint"] for p in problems], ["earthdata-token"])
+        h = feed.source_health(self.snap(*[{"source": f"blackmarble:{p['endpoint']}", "error": p["error"]}
+                                           for p in problems]))
+        self.assertEqual(h["nasa-black-marble"]["state"], "fresh")
+        h = feed.source_health(self.snap({"source": "blackmarble:earthdata-token",
+                                          "error": "EARTHDATA_TOKEN is not set; no night lights read"}))
+        self.assertEqual(h["nasa-black-marble"]["state"], "failing")
 
     def test_a_failed_lane_keeps_its_last_success(self):
         h = feed.source_health(self.snap({"source": "ooni", "error": "boom"},

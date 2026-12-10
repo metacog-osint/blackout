@@ -240,6 +240,45 @@ class TestEia(unittest.TestCase):
                       [p["error"] for p in problems])
         self.assertEqual(e["windows_live"], 8)
 
+    def test_a_day_eia_answers_504_says_what_eia_answered(self):
+        # 27 Nov 2026: every query touching EIA's newest two days answered HTTP 504 after about 61 s (one hour, six,
+        # twelve, a day, one BA alone), while older days answered in 21 s. The problem names EIA's answers, so a run
+        # tells EIA's gateway failing every try from a read still under way at the deadline.
+        by_url = {u: n for n, u in json.loads((EIA / "MANIFEST.json").read_text(encoding="utf-8"))["files"].items()}
+        newest = [eia._hk(s) for s, _ in eia.windows(radar._t(QUIET_NOW))[:2]]
+        secret = "NOT-A-REAL-KEY-0123456789"
+
+        class Body:
+            def __init__(self, data):
+                self.data = data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, n=-1):
+                return self.data
+
+        def urlopen(req, timeout=None):
+            url = req.full_url.replace(f"&api_key={secret}", "")
+            if any(f"&start={h}&" in url for h in newest):
+                time.sleep(0.3)
+                raise eia.urllib.error.HTTPError(url, 504, "Gateway Timeout", {}, None)
+            return Body(gzip.decompress((EIA / by_url[url]).read_bytes()))
+        with unittest.mock.patch.object(eia, "api_key", return_value=secret), \
+                unittest.mock.patch.object(eia.urllib.request, "urlopen", urlopen), \
+                unittest.mock.patch.object(eia, "RETRY_PAUSE_S", 0.2):
+            e, problems = eia.fetch_eia(now=radar._t(QUIET_NOW), deadline_s=2.5)
+        self.assertEqual(e["windows_live"], 7)
+        errors = sorted(p["error"] for p in problems)
+        self.assertEqual(len(errors), 2)
+        for h, err in zip(sorted(newest), errors):
+            self.assertTrue(err.startswith(f"{h}..") and "TimeoutError: not read within the 2.5 s deadline" in err, err)
+            self.assertIn("; EIA answered 3 tries: HTTP 504 after 0 s, HTTP 504 after 0 s, HTTP 504 after 0 s", err)
+            self.assertNotIn(secret, err)
+
     def test_a_read_starts_no_try_after_the_deadline_and_each_try_ends_at_it(self):
         clock = [1000.0]
         timeouts = []
@@ -303,6 +342,7 @@ class TestEia(unittest.TestCase):
                     stack.enter_context(unittest.mock.patch.object(mod, name, side_effect=OSError("down in tests")))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "ROOT", tmp))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_nights", return_value=None))
+                stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_znpp", return_value=None))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_gdelt_counts", return_value=None))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_eia_hours",
                                                                side_effect=lambda: published["doc"]))
@@ -566,6 +606,19 @@ class TestOdin(unittest.TestCase):
         lon, lat = items[0]["geometry"]["coordinates"]
         self.assertTrue(32 < lat < 42 and -125 < lon < -114)  # inside California, weighted toward the outage
 
+    def test_data_as_of_is_never_after_published_at(self):
+        # The run's stamp is its Worker slot; a reading taken a few minutes later must not date its item after it.
+        with unittest.mock.patch.object(odin, "STATE_THRESHOLD", 10_000):
+            o, _ = odin.fetch_odin(fetch=manifest_fetch(ODIN), now=radar._t(ODIN_NOW))
+        early = "2026-11-13T14:30:00Z"
+        self.assertGreater(o["read_at"], early)
+        fc = live_feed(odin=o, generated_at=early)
+        items = [f["properties"] for f in fc["features"] if f["properties"].get("indicator_id") == "BO-IND-14"]
+        self.assertTrue(items)
+        for f in fc["features"]:
+            self.assertLessEqual(f["properties"]["data_as_of"], f["properties"]["published_at"], f["properties"]["id"])
+        self.assertEqual(lint_errors(fc), {})
+
     def test_failed_county_view_publishes_nothing(self):
         o, problems = odin.fetch_odin(fetch=manifest_fetch(ODIN, fail=("view=county",)), now=radar._t(ODIN_NOW))
         self.assertIsNone(o)
@@ -584,7 +637,7 @@ def eaglei_slice(caps: bool = True) -> dict:
 
 
 class TestEaglei(unittest.TestCase):
-    """EAGLE-I's history as base rates (Tom, 13 Nov 2026: "use EAGLE-I"). The slice holds the 7 runs (21:00-22:30 UTC
+    """EAGLE-I's history as base rates (13 Nov 2026). The slice holds the 7 runs (21:00-22:30 UTC
     8 Jan 2025) in which Southern California Edison's counties read far above their customers."""
 
     def test_suspect_runs_are_kept_but_make_no_episode_or_peak(self):
@@ -885,6 +938,17 @@ class TestBlackMarble(unittest.TestCase):
         out, problems = blackmarble.fetch_blackmarble(history={}, search=lambda u: {"feed": {"entry": []}},
                                                       now=now, tok=jwt(radar._t("2026-12-20T22:31:27Z")), max_new=0)
         self.assertIn("expires 2026-12-20 22:31", problems[0]["error"])
+        warning = {"source": "blackmarble:earthdata-token", "error": problems[0]["error"]}
+        self.assertEqual(feed.problem_lanes(warning), set())  # an early warning is a data note, not a failed read
+        # Past its expiry the token is a failure in its own words, even with no night left to read (8 Dec 2026
+        # review: an expired token read "expires" and was filed as a note).
+        out, problems = blackmarble.fetch_blackmarble(history={}, search=lambda u: {"feed": {"entry": []}},
+                                                      now=radar._t("2026-12-21T00:00:00Z"),
+                                                      tok=jwt(radar._t("2026-12-20T22:31:27Z")), max_new=0)
+        self.assertIn("expired 2026-12-20 22:31", problems[0]["error"])
+        self.assertNotIn("expires", problems[0]["error"])
+        expired = {"source": "blackmarble:earthdata-token", "error": problems[0]["error"]}
+        self.assertEqual(feed.problem_lanes(expired), {feed.SRC_BLACK_MARBLE["id"]})
         out, problems = blackmarble.fetch_blackmarble(now=now, tok="")
         self.assertIsNone(out)
         self.assertIn("EARTHDATA_TOKEN is not set", problems[0]["error"])

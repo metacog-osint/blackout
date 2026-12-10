@@ -4,9 +4,14 @@ Live collection (checked against the real API, 12 Nov 2026):
   1. /v2/outages/events lists outage events. Each has `location` ("country/IR"), `location_name`, `start` and
      `duration` (seconds), `datasource` and `score`. The score is IODA's severity magnitude (often in the thousands),
      not a percentage, so it is kept as `ioda_score` and never shown as a drop.
-  2. For each country with a BGP, active-probing or darknet event, /v2/signals/raw/country/<cc> gives each signal's
-     time series. The drop is the median during the event against the median of the 7 days before it, per
-     datasource, and the z-score is against that same 7-day window. Nothing is estimated when a series is missing.
+  2. A country's BGP, active-probing and darknet events are grouped into incidents (`incidents`): events that start
+     together, and one datasource's back-to-back events. A fresh outage inside a standing event (a darknet dip open
+     for two weeks, say) is its own incident, measured over its own hours.
+  3. For each incident (up to MAX_INCIDENTS a country), /v2/signals/raw/country/<cc> gives each signal's time
+     series. The drop is the median during the incident against the median of the 7 days before it, per
+     datasource, and the z-score is against that same 7-day window. Nothing is estimated when a series is
+     missing. A country publishes one record: its incident that meets BO-IND-1, else a
+     BGP or active-probing drop of 20% or more, else a single-signal dip (BO-IND-4).
 """
 from __future__ import annotations
 
@@ -24,7 +29,7 @@ USER_AGENT = "Blackout/0.2 (+https://theintelligence.company)"
 # IODA datasource -> Blackout field. gtr (Google traffic), mozilla and the ping loss/latency series are not used.
 SIGNALS = {"bgp": "bgp_drop_pct", "ping-slash24": "probing_drop_pct", "merit-nt": "darknet_drop_pct"}
 LABELS = {"bgp": "BGP", "ping-slash24": "active probing", "merit-nt": "darknet"}
-# What a single moved signal measures, in an item's words (ideas#225, 24 Nov 2026: Sweden read "98.7% connectivity
+# What a single moved signal measures, in an item's words (24 Nov 2026: Sweden read "98.7% connectivity
 # drop" while BGP and active probing held, the darknet alone having fallen). Only a drop in more than one signal is
 # called a connectivity drop.
 SIGNAL_WORDS = {"bgp": "routed address space (BGP)", "ping-slash24": "active probing",
@@ -42,6 +47,14 @@ IND4_BGP_MAX = 5.0           # BO-IND-4: BGP steady (< 5%) while probing or dark
 # under low_count and never sets the headline. The unit is IODA's own: /24 blocks for BGP and active probing, unique
 # source IPs for darknet; 20 means a 25% drop is at least five of them.
 MIN_BASELINE = {"bgp": 20.0, "ping-slash24": 20.0, "merit-nt": 20.0}
+# Grouping a country's events into incidents (7 Dec 2026 review: every event of a country was merged into one span
+# from the first start to the last end, so a darknet event open since 23 Nov set a two-week window in seven
+# countries, and a three-hour BGP and probing fall inside it would have measured as "BGP no drop").
+INCIDENT_START_S = 7200   # events that start within 2 h of an incident's start belong to it
+EPISODE_GAP_S = 3600      # so does a datasource's next event within 1 h of its last one's end (IODA reports one
+                          # long fall as back-to-back events)
+MAX_INCIDENTS = 3         # measured per country, highest IODA score first
+MIN_INCIDENT_S = 600      # a shorter incident is not measured
 
 
 def resolve_country(cc: str, fallback_name: str | None = None) -> tuple[str, float | None, float | None]:
@@ -193,7 +206,7 @@ def signal_drop(series: dict, start: int, end: int, baseline_days: int = BASELIN
     the event, so a night-time event is not measured against daytime traffic. An event of 24 h or more uses every
     point. Returns {drop_pct, zscore, baseline, current, points, expected} or None when either window has no
     numeric values. expected is the number of the series' steps in [start, end): points / expected is the event
-    window's coverage (the kit's coverage_fraction, the share of expected observations received; ideas#297)."""
+    window's coverage (the kit's coverage_fraction, the share of expected observations received)."""
     t0, step = int(series.get("from", 0)), int(series.get("step") or 0)
     vals = series.get("values") or []
     if not step or not vals:
@@ -228,13 +241,90 @@ def signal_drop(series: dict, start: int, end: int, baseline_days: int = BASELIN
     }
 
 
+def incidents(events: list[dict]) -> list[dict]:
+    """Group one country's IODA events ({start, end, datasource, score}) into incidents, earliest first:
+    [{start, end, score, datasources}].
+
+    An event joins an incident when its datasource's last event there ended within EPISODE_GAP_S of its start (one
+    long fall, reported as back-to-back events), or when it starts within INCIDENT_START_S of the incident's start
+    (the BGP and probing events of one outage start together). Anything else opens a new incident, so a fresh outage
+    inside a standing event is measured over its own hours and never over the standing event's."""
+    out: list[dict] = []
+    for ev in sorted(events, key=lambda e: (e["start"], e["end"])):
+        ds = ev["datasource"]
+        home = (next((g for g in out if ds in g["_ends"] and ev["start"] <= g["_ends"][ds] + EPISODE_GAP_S), None)
+                or next((g for g in out if ev["start"] - g["start"] <= INCIDENT_START_S), None))
+        if home is None:
+            home = {"start": ev["start"], "end": ev["end"], "score": 0.0, "datasources": set(), "_ends": {}}
+            out.append(home)
+        home["end"] = max(home["end"], ev["end"])
+        home["score"] = max(home["score"], ev["score"])
+        home["datasources"].add(ds)
+        home["_ends"][ds] = max(home["_ends"].get(ds, ev["end"]), ev["end"])
+    return [{k: v for k, v in g.items() if k != "_ends"} for g in out]
+
+
+def _measure(cc: str, g: dict, end: int, fetch, stats: dict) -> dict | None:
+    """One incident's raw record: each signal measured over [g.start, end) against the 7 days before. None when no
+    signal could be measured; a signal that could not be read is listed in stats["problems"]."""
+    rec = {"country": cc, "country_name": None, "start_time": _iso(g["start"]),
+           "duration_minutes": (end - g["start"]) // 60, "ioda_score": round(g["score"], 1),
+           "ioda_datasources": sorted(g["datasources"]),
+           "baseline_ref": (f"median of the same hours of the {BASELINE_DAYS} days before the event, per IODA "
+                            "datasource")}
+    best, best_ds = None, None
+    for ds, field in SIGNALS.items():
+        sq = urllib.parse.urlencode({"from": g["start"] - BASELINE_DAYS * 86400, "until": end,
+                                     "datasource": ds, "maxPoints": 600})
+        try:
+            series = _series(fetch(f"{API}/signals/raw/country/{cc}?{sq}"))
+        except Exception as exc:  # network, HTTP or JSON: record it and measure nothing for this signal
+            stats["problems"].append({"country": cc, "datasource": ds, "error": f"{type(exc).__name__}: {exc}"[:200]})
+            continue
+        s = next((x for x in series if x.get("datasource") == ds), None)
+        if s and not rec["country_name"]:
+            rec["country_name"] = s.get("entityName")
+        m = signal_drop(s, g["start"], end) if s else None
+        if m is None:
+            continue
+        if m["baseline"] < MIN_BASELINE[ds]:
+            rec.setdefault("low_count", {})[ds] = m["baseline"]
+            continue
+        rec[field] = m["drop_pct"]
+        if best is None or m["drop_pct"] > best["drop_pct"]:
+            best, best_ds = m, ds
+    if best is None:
+        return None
+    rec["baseline_zscore"] = best["zscore"]
+    rec["coverage"] = {"signal": best_ds, "points": best["points"], "expected": best["expected"]}
+    rec["id"] = f"ioda-{cc.lower()}-{rec['start_time'][:13]}"
+    return rec
+
+
+def _rank(rec: dict) -> tuple | None:
+    """How one incident's record ranks among its country's, or None when it would not be kept: BO-IND-1 first, then
+    a BGP or active-probing drop of MIN_DROP_PCT or more, then a single-signal dip (BO-IND-4); the larger drop,
+    then the later start, breaks a tie."""
+    norm = normalize_ioda_events([rec])
+    if not norm:
+        return None
+    o = norm[0]
+    core = max([v for v in (o["bgp_drop_pct"], o["probing_drop_pct"]) if v is not None], default=0.0)
+    if o["indicator_id"] == "BO-IND-1":
+        return 3, core, o["start_time"]
+    if o["indicator_id"] == "BO-IND-4":
+        return 1, o["drop_pct"], o["start_time"]
+    return (2, core, o["start_time"]) if core >= MIN_DROP_PCT else (0, o["drop_pct"], o["start_time"])
+
+
 def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=_get_json, now: int | None = None
                     ) -> tuple[list[dict], dict]:
     """Live IODA outages for the last `hours`: (normalized outages, run stats).
 
-    One record per country: the span of its BGP, active-probing and darknet events in the window, measured on the
-    raw signals. Countries whose only events are Google traffic (gtr) are not checked. A country whose signals cannot
-    be read is listed in stats["problems"] and left out; nothing is estimated in its place."""
+    One record per country: the incident (see `incidents`) among its BGP, active-probing and darknet events in the
+    window that ranks highest once measured on the raw signals (`_rank`). Countries whose only events are Google
+    traffic (gtr) are not checked. A country whose signals cannot be read is listed in stats["problems"] and left
+    out; nothing is estimated in its place."""
     now = int(now if now is not None else datetime.now(timezone.utc).timestamp())
     frm = now - hours * 3600
     q = urllib.parse.urlencode({"from": frm, "until": now, "entityType": "country", "limit": 500})
@@ -256,52 +346,29 @@ def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=_get_json, n
             end = start + int(ev.get("duration") or 0)
         except (KeyError, TypeError, ValueError):
             continue
-        g = by_cc.setdefault(cc, {"start": start, "end": end, "score": 0.0, "datasources": set(),
-                                  "name": ev.get("location_name")})
-        g["start"], g["end"] = min(g["start"], start), max(g["end"], end)
-        g["score"] = max(g["score"], float(ev.get("score") or 0.0))
-        g["datasources"].add(ev["datasource"])
+        g = by_cc.setdefault(cc, {"score": 0.0, "events": []})
+        score = float(ev.get("score") or 0.0)
+        g["score"] = max(g["score"], score)
+        g["events"].append({"start": start, "end": end, "datasource": ev["datasource"], "score": score})
 
-    stats = {"events": len(events), "countries_with_events": len(by_cc), "countries_checked": 0, "problems": []}
+    stats = {"events": len(events), "countries_with_events": len(by_cc), "countries_checked": 0,
+             "incidents_measured": 0, "problems": []}
     ranked = sorted(by_cc.items(), key=lambda kv: -kv[1]["score"])[:max_countries]
     raw = []
-    for cc, g in ranked:
-        end = min(g["end"], now)
-        if end - g["start"] < 600:
+    for cc, c in ranked:
+        found = [g for g in incidents(c["events"]) if min(g["end"], now) - g["start"] >= MIN_INCIDENT_S]
+        if not found:
             continue
-        rec = {"country": cc, "country_name": None, "start_time": _iso(g["start"]),
-               "duration_minutes": (end - g["start"]) // 60, "ioda_score": round(g["score"], 1),
-               "ioda_datasources": sorted(g["datasources"]),
-               "baseline_ref": (f"median of the same hours of the {BASELINE_DAYS} days before the event, per IODA "
-                                "datasource")}
-        best, best_ds = None, None
-        for ds, field in SIGNALS.items():
-            sq = urllib.parse.urlencode({"from": g["start"] - BASELINE_DAYS * 86400, "until": end,
-                                         "datasource": ds, "maxPoints": 600})
-            try:
-                series = _series(fetch(f"{API}/signals/raw/country/{cc}?{sq}"))
-            except Exception as exc:  # network, HTTP or JSON: record it and measure nothing for this signal
-                stats["problems"].append({"country": cc, "datasource": ds, "error": f"{type(exc).__name__}: {exc}"[:200]})
-                continue
-            s = next((x for x in series if x.get("datasource") == ds), None)
-            if s and not rec["country_name"]:
-                rec["country_name"] = s.get("entityName")
-            m = signal_drop(s, g["start"], end) if s else None
-            if m is None:
-                continue
-            if m["baseline"] < MIN_BASELINE[ds]:
-                rec.setdefault("low_count", {})[ds] = m["baseline"]
-                continue
-            rec[field] = m["drop_pct"]
-            if best is None or m["drop_pct"] > best["drop_pct"]:
-                best, best_ds = m, ds
+        best, best_rank = None, None
+        for g in sorted(found, key=lambda g: -g["score"])[:MAX_INCIDENTS]:
+            rec = _measure(cc, g, min(g["end"], now), fetch, stats)
+            stats["incidents_measured"] += 1
+            rank = _rank(rec) if rec else None
+            if rank is not None and (best_rank is None or rank > best_rank):
+                best, best_rank = rec, rank
         stats["countries_checked"] += 1
-        if best is None:
-            continue
-        rec["baseline_zscore"] = best["zscore"]
-        rec["coverage"] = {"signal": best_ds, "points": best["points"], "expected": best["expected"]}
-        rec["id"] = f"ioda-{cc.lower()}-{rec['start_time'][:13]}"
-        raw.append(rec)
+        if best is not None:
+            raw.append(best)
     for r in raw:  # IODA's long names ("Iran (Islamic Republic Of)"); prefer the kit's plain ones
         r["country_name"] = geo.name(r["country"]) or r["country_name"]
     return normalize_ioda_events(raw), stats

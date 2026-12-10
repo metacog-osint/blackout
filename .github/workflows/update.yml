@@ -32,14 +32,14 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - uses: actions/setup-node@v7
         with: { node-version: "22" }
-      - name: h5py for Black Marble's HDF5 (Blackout's one dependency; Tom, 13 Nov 2026)
+      - name: h5py for Black Marble's HDF5 (Blackout's one dependency; 13 Nov 2026)
         run: python -m pip install --disable-pip-version-check "h5py==3.16.0"
       - name: Tests
         run: python -m unittest discover -s tests
@@ -60,13 +60,13 @@ jobs:
         run: |
           git fetch -q --depth=1 origin main && git checkout -q FETCH_HEAD -- history 2>/dev/null \
             || echo "::warning::no history/ on main's tip yet (first run) or not read; using this checkout's"
-          python doctrine/kit/tic.py history site/data/feed.geojson --dir history --ended site/data/ended.geojson \
-            --fill-last-change \
+          python tools/blackout.py history \
             || echo "::warning::history step failed; this run is missing from history/"
       - name: Feed check again, after last_change was filled
         run: python tools/blackout.py check
       - name: Deploy site/ to Cloudflare Pages
         id: deploy
+        timeout-minutes: 5
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -74,8 +74,16 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "Cloudflare secrets not set; skipping deploy"; exit 0
           fi
-          npx --yes wrangler@4.151.3 pages deploy site --project-name blackout --branch main \
-            --commit-hash "$GITHUB_SHA" --commit-message "update $GITHUB_SHA" --commit-dirty=true
+          # Cloudflare's API fails now and then with nothing wrong here ("An unknown error occurred ... [code: 8000000]"),
+          # which failed the run and mailed an alert. Try three times, 20 s and 60 s apart.
+          for wait in 0 20 60; do
+            if [ "$wait" != 0 ]; then echo "::warning::Cloudflare deploy failed; trying again in ${wait} s"; sleep "$wait"; fi
+            if npx --yes wrangler@4.151.3 pages deploy site --project-name blackout --branch main \
+                 --commit-hash "$GITHUB_SHA" --commit-message "update $GITHUB_SHA" --commit-dirty=true; then
+              exit 0
+            fi
+          done
+          echo "::error::Cloudflare Pages deploy failed three times"; exit 1
       # Retention archives (18 Nov 2026; blackout/archive.py): the Black Marble nights, ODIN county rows, Bluesky counts and
       # GDELT file reductions the live view drops or overwrites, appended to history/. After the deploy, so a failure
       # here never blocks the site; it fails this job loudly (red), and the commit step below still keeps what the

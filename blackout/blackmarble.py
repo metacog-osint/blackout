@@ -29,7 +29,7 @@ Both need an Earthdata Login token (env EARTHDATA_TOKEN, the one Noisefloor uses
 the collector warns two weeks before it expires, reading only the token's own expiry claim). LAADS and LANCE also
 need the account to have accepted LAADS's data licence once: until then they redirect every download to
 /profiles/licenses/ (both did on 13 Nov 2026), while the Earthdata Cloud copy of the standard product already served
-data. Files are read with h5py (the one exception to Blackout's standard-library rule, Tom 13 Nov 2026): 15 tiles
+data. Files are read with h5py (the one exception to Blackout's standard-library rule, since 13 Nov 2026): 15 tiles
 cover the 23 cities, downloaded whole, WORKERS at a time (see the note on downloads).
 
 Per city and night: the pixels in a box of +-BOX_DEG latitude around the city (longitude widened by 1/cos(lat), so
@@ -368,7 +368,13 @@ def fetch_blackmarble(history: dict | None = None, search=_get_json, fetch_tile=
         return None, [{"endpoint": "earthdata-token", "error": "EARTHDATA_TOKEN is not set; no night lights read"}]
     problems = []
     exp = token_expiry(tok)
-    if exp and exp - now < timedelta(days=TOKEN_WARN_DAYS):
+    if exp and exp <= now:
+        # Already expired: a failure, in its own words, so it is never filed with the early warning below (a data
+        # note, feed.DATA_NOTES). With every wanted night held there are no tile reads left to fail in its place.
+        problems.append({"endpoint": "earthdata-token", "error": f"the Earthdata token expired {exp:%Y-%m-%d %H:%M} "
+                         "UTC, so no new night can be read; make a new one at urs.earthdata.nasa.gov and set it as "
+                         "EARTHDATA_TOKEN"})
+    elif exp and exp - now < timedelta(days=TOKEN_WARN_DAYS):
         problems.append({"endpoint": "earthdata-token", "error": f"the Earthdata token expires {exp:%Y-%m-%d %H:%M} "
                          "UTC; make a new one at urs.earthdata.nasa.gov and set it as EARTHDATA_TOKEN"})
     held = {c["id"]: {n["date"] for n in (history or {}).get(c["id"]) or []} for c in CITIES}

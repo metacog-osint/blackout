@@ -10,16 +10,20 @@ after the last run and writes one line per change to <dir>/log/YYYY/MM/DD.jsonl 
 - changed  its tier or response_stage changed (an alert level moved); other edits only bump `updates`. With
            --reading-key (opt-in, 0.5.13), also when that property moved: a program whose item ids stay the same
            from one reading of a series to the next (Headwind: data_as_of) logs each new reading
+- edited   with --log-edits (opt-in, kit 0.6.20): its content changed while its status did not (a new summary or
+           title, a moved count). The line carries only what changed (`fields`, `removed`, `geometry`) and the
+           content hashes before and after (`was_hash`, `hash`), not the full item
 - ended    it left the feed while its source was read successfully this run, so a failed fetch never ends anything;
            or, for an item issued and ended between two runs (found by a program's own catch-up query), new and ended
            at once. ended_at is the item's own valid_until when that falls between its last sighting and this run,
            otherwise this run's time (the true end lies between last_seen and ended_at)
 
-Every line carries the full contract-v2 item as it stood (the last version, for ended), so the log alone rebuilds the
-picture at any past time. Closed days are gzipped once and never rewritten. <dir>/state.json holds the items open
-now. ended_collection() lists the items that ended in the last ENDED_DAYS days: a file a program serves beside its
-feed (data/ended.geojson), not drawn on the map and not in the feed, for readers such as COP's outage triage that ask
-what happened in a window, not what is active.
+Every new, changed and ended line carries the full contract-v2 item as it stood (the last version, for ended); an
+edited line carries the changes since the line before, so the log alone rebuilds the picture at any past time. Closed days are gzipped, with no timestamp; a late line for a day already closed is added to
+that day's file, never written over it. <dir>/state.json holds the items open now. ended_collection() lists the
+items that ended in the last ENDED_DAYS days: a file a program serves beside its feed (data/ended.geojson), not
+drawn on the map and not in the feed, for readers such as COP's outage triage that ask what happened in a window, not
+what is active.
 
 Which sources were read well. An item ends only when its lane was read successfully on this run. A lane is the item's
 first source id, the key of that source in the program's health record. The health record comes from --health, or
@@ -50,7 +54,8 @@ FORMAT = "tic-history/1"
 ENDED_DAYS = 7
 RECENT_DAYS = 4                                    # ids ended this recently are not logged again by a catch-up
 STATUS_KEYS = ("tier", "response_stage")           # a change here is a "changed" line
-VOLATILE = ("published_at",)                       # a change only here is no change at all
+VOLATILE = ("published_at", "valid_until", "data_as_of")   # a change only here is no change at all (kit 0.6.20: these
+                                                            # move on every run, so `updates` counted runs, not edits)
 TIER_RANK = {"routine": 0, "anomaly": 1, "warning": 2}
 
 
@@ -118,14 +123,56 @@ def mapped_lane(lane_map: dict):
     return lane_of
 
 
-def fingerprint(feature: dict, volatile: tuple = VOLATILE) -> str:
-    """A hash of the item without the fields that change on every run (published_at, each source's accessed_at)."""
-    p = dict(feature.get("properties") or {})
+def _content(feature: dict, volatile: tuple = VOLATILE) -> dict:
+    """The item's properties without the fields that change on every run (`volatile`, each source's accessed_at)."""
+    p = dict((feature or {}).get("properties") or {})
     for k in volatile:
         p.pop(k, None)
-    p["sources"] = [{k: v for k, v in (s or {}).items() if k != "accessed_at"} for s in p.get("sources") or []]
+    if "sources" in p:
+        p["sources"] = [{k: v for k, v in (s or {}).items() if k != "accessed_at"} for s in p.get("sources") or []]
+    return p
+
+
+def fingerprint(feature: dict, volatile: tuple = VOLATILE) -> str:
+    """A hash of the item's content: without the fields that change on every run (published_at, valid_until,
+    data_as_of, each source's accessed_at)."""
+    p = _content(feature, volatile)
+    p["sources"] = p.get("sources") or []
     text = json.dumps({"geometry": feature.get("geometry"), "properties": p}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+_ABSENT = object()
+
+
+def content_changes(before: dict, after: dict, volatile: tuple = VOLATILE) -> dict:
+    """What changed in an item's content between two versions: {"fields": {name: value after}, "removed": [names],
+    "geometry": geometry after}, each member only when it has something. Values are the item's own, as published
+    (sources keep accessed_at); fields that change on every run are not compared."""
+    b, a = _content(before, volatile), _content(after, volatile)
+    props = (after or {}).get("properties") or {}
+    out = {}
+    fields = {k: props.get(k) for k in sorted(a) if b.get(k, _ABSENT) != a[k]}
+    removed = sorted(k for k in b if k not in a)
+    if fields:
+        out["fields"] = fields
+    if removed:
+        out["removed"] = removed
+    if (before or {}).get("geometry") != (after or {}).get("geometry"):
+        out["geometry"] = (after or {}).get("geometry")
+    return out
+
+
+def apply_edit(item: dict, line: dict) -> dict:
+    """The item after an edited line: a copy of `item` with the line's fields set, its removed fields dropped and
+    its geometry, when the line gives one. Fields that change on every run keep the value they had."""
+    out = {**(item or {}), "properties": dict((item or {}).get("properties") or {})}
+    out["properties"].update(line.get("fields") or {})
+    for k in line.get("removed") or []:
+        out["properties"].pop(k, None)
+    if "geometry" in line:
+        out["geometry"] = line["geometry"]
+    return out
 
 
 def _line(at, change, entry, item, **extra):
@@ -134,6 +181,14 @@ def _line(at, change, entry, item, **extra):
     return {"format": FORMAT, "at": at, "change": change, "id": p.get("id"), **subject, "program": p.get("program"),
             "lane": entry["lane"], "first_seen": entry["first_seen"], "last_seen": entry["last_seen"],
             "peak_tier": entry["peak_tier"], "updates": entry["updates"], **extra, "item": item}
+
+
+def _edit_line(at, entry, before, after, volatile):
+    """An edited line (kit 0.6.20): the changes only, never the full item."""
+    line = _line(at, "edited", entry, after, was_hash=fingerprint(before, volatile), hash=entry["hash"],
+                 **content_changes(before, after, volatile))
+    del line["item"]
+    return line
 
 
 def fill_last_change(feed: dict, state: dict, since: str | None = None) -> int:
@@ -198,9 +253,15 @@ def lanes_ok(health: dict) -> set:
             and (v.get("state") is None or v.get("state") in READ_STATES)}
 
 
+def _unfilled(item: dict) -> dict:
+    """The item without last_change and last_change_at."""
+    props = {k: v for k, v in (item.get("properties") or {}).items() if k not in ("last_change", "last_change_at")}
+    return {**item, "properties": props}
+
+
 def update(state: dict, feed: dict, health: dict | None, now: datetime, caught: list | None = None, *,
            ok: set | None = None, lane_of=lane, volatile: tuple = VOLATILE,
-           reading_key: str | None = None) -> tuple[dict, list]:
+           reading_key: str | None = None, edits: bool = False) -> tuple[dict, list]:
     """(new state, log lines) after one run. Pure: no files read or written.
 
     state   {"open": {id: entry}} from the last run ({} on the first)
@@ -213,6 +274,9 @@ def update(state: dict, feed: dict, health: dict | None, now: datetime, caught: 
     reading_key  a property whose move is a "changed" line too (a new reading under the same id); its value before
              is in `was`. Kept apart from the status, so an item logged before the option was used is not
              reported as changed on the first run with it
+    edits   also write an edited line when an open item's content changed and its status did not (kit 0.6.20). The
+            content is compared with the item stored in the state, so a run after a change to `volatile` reports no
+            edits for items that did not change
 
     With neither health nor ok, every lane counts as read, except that a feed with no items ends nothing."""
     at = _stamp(now)
@@ -250,9 +314,12 @@ def update(state: dict, feed: dict, health: dict | None, now: datetime, caught: 
             continue
         status = [p.get(k) for k in STATUS_KEYS]
         moved = status != e.get("status")
-        e.update({"last_seen": at, "item": f})
-        if fp != e.get("hash"):
-            e["hash"] = fp
+        before = e.get("item")
+        if before and p.get("last_change") is None:      # filled into the stored item after the last run (fill),
+            before = _unfilled(before)                   # so its absence from a fresh build is not an edit
+        edited = fp != (fingerprint(before, volatile) if before else e.get("hash"))
+        e.update({"last_seen": at, "item": f, "hash": fp})
+        if edited:
             e["updates"] = e.get("updates", 0) + 1
         if TIER_RANK.get(p.get("tier"), 0) > TIER_RANK.get(e.get("peak_tier"), 0):
             e["peak_tier"] = p.get("tier")
@@ -266,6 +333,8 @@ def update(state: dict, feed: dict, health: dict | None, now: datetime, caught: 
             if moved:              # last_change follows the state (tier, response_stage), not a new reading
                 e.update({"last_change": move(e.get("status"), status), "last_change_at": at})
             e["status"] = status
+        elif edits and edited and before:
+            lines.append(_edit_line(at, e, before, f, volatile))
         if reading_key:
             e["reading"] = reading
     for iid in sorted(set(open_) - seen):
@@ -333,15 +402,13 @@ def save_state(root: Path, state: dict) -> None:
 
 
 def append_log(root: Path, lines: list) -> None:
-    """Append each line to its own day's file (the day of its `at`). A closed day is never reopened: a late line for
-    a closed day goes to the open file of the day it is written."""
+    """Append each line to its own day's file (the day of its `at`). A late line for a day already closed goes to a
+    plain file beside the closed one, which close_days then adds to the closed day."""
     by_day = {}
     for x in lines:
         by_day.setdefault(x["at"][:10], []).append(x)
     for day, rows in sorted(by_day.items()):
         p = log_path(root, day)
-        if log_path(root, day, closed=True).exists():
-            p = log_path(root, rows[-1]["at"][:10])
         p.parent.mkdir(parents=True, exist_ok=True)
         with p.open("a", encoding="utf-8", newline="\n") as fh:
             for x in rows:
@@ -349,14 +416,18 @@ def append_log(root: Path, lines: list) -> None:
 
 
 def close_days(root: Path, today: str) -> list:
-    """Gzip every plain day file before today (written once, byte for byte the same on any machine)."""
+    """Gzip every plain day file before today (byte for byte the same on any machine). A plain file beside a day
+    already closed (a late line) is added to it at once, whatever today is: the closed day keeps its lines and the new
+    ones follow them, never written over them."""
     done = []
     for p in sorted((Path(root) / "log").glob("*/*/*.jsonl")):
         day = f"{p.parent.parent.name}-{p.parent.name}-{p.name[:2]}"
-        if day >= today:
-            continue
         gz = p.with_suffix(".jsonl.gz")
+        if day >= today and not gz.exists():
+            continue
         data = p.read_bytes()
+        if gz.exists():                                # a late line for a closed day: keep what the day holds
+            data = gzip.decompress(gz.read_bytes()) + data
         with open(gz, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as fh:
             fh.write(data)
         p.unlink()
@@ -453,6 +524,9 @@ def main(argv: list | None = None) -> int:
     ap.add_argument("--fill-last-change", action="store_true",
                     help="fill last_change and last_change_at (contract revision 2.1) from the log on items that do "
                          "not state them, and rewrite the feed file with them")
+    ap.add_argument("--log-edits", action="store_true",
+                    help="also write an edited line, with only the changed fields, when an open item's content "
+                         "changes and its status does not (kit 0.6.20)")
     a = ap.parse_args(argv)
     feed = json.loads(Path(a.feed).read_text(encoding="utf-8"))
     now = _t(a.now) if a.now else run_time(feed)
@@ -463,15 +537,16 @@ def main(argv: list | None = None) -> int:
     root = Path(a.dir)
     lane_map = dict(x.split("=", 1) for x in a.lane_map if "=" in x)
     lines = run(feed, root, now, health, lane_of=mapped_lane(lane_map), reading_key=a.reading_key,
-                fill=a.fill_last_change)
+                fill=a.fill_last_change, edits=a.log_edits)
     if a.fill_last_change:
         Path(a.feed).write_text(json.dumps(feed, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
                                 newline="\n")
         n = sum(1 for f in feed.get("features") or [] if (f.get("properties") or {}).get("last_change"))
         print(f"history: last_change on {n} of {len(feed.get('features') or [])} items -> {a.feed}")
-    n = {c: sum(1 for x in lines if x["change"] == c) for c in ("new", "changed", "ended")}
+    n = {c: sum(1 for x in lines if x["change"] == c) for c in ("new", "changed", "ended", "edited")}
     how = "health record" if health is not None else "no health record: every source counted as read"
-    print(f"history: {n['new']} new, {n['changed']} changed, {n['ended']} ended ({how}); "
+    also = f", {n['edited']} edited" if a.log_edits else ""
+    print(f"history: {n['new']} new, {n['changed']} changed, {n['ended']} ended{also} ({how}); "
           f"{len(load_state(root).get('open') or {})} open")
     if health is not None:
         unknown = {}

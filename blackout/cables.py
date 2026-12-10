@@ -149,18 +149,38 @@ def _concurrent(outages: list[dict], window_hours: float = 2.0) -> list[dict]:
     return best
 
 
+CORE_SIGNALS = (("bgp_drop_pct", "BGP"), ("probing_drop_pct", "active probing"))
+
+
+def core_drop(outage: dict) -> float | None:
+    """The larger of an outage's BGP and active-probing drops, None when neither was measured. BO-IND-2 is defined
+    on these two signals; the darknet series (unsolicited traffic at one telescope) never counts toward a corridor."""
+    vals = [outage[f] for f, _ in CORE_SIGNALS if isinstance(outage.get(f), (int, float))]
+    return max(vals) if vals else None
+
+
+def _moved(outage: dict, min_drop_pct: float) -> str:
+    """"DJ (BGP -31.0%, active probing -27.0%)"; a country where one of the two moved says "only"."""
+    parts = [f"{label} -{outage[f]}%" for f, label in CORE_SIGNALS
+             if isinstance(outage.get(f), (int, float)) and outage[f] >= min_drop_pct]
+    return f"{outage['country']} ({', '.join(parts)}{' only' if len(parts) == 1 else ''})"
+
+
 def correlate_cable_corridors(
     outages: list[dict],
     min_drop_pct: float = 20.0,
     tips: list[dict] | None = None,
     max_tip_distance_km: float = 50.0,
 ) -> list[dict]:
-    """Corridors where >=2 served countries drop >=min_drop_pct within 2 hours of each other (BO-IND-2), or where
-    one degraded country co-occurs with an Elements or Wake tip within max_tip_distance_km (BO-IND-5).
+    """Corridors where >=2 served countries' BGP or active probing drops >=min_drop_pct within 2 hours of each other
+    (BO-IND-2), or where one such country co-occurs with an Elements or Wake tip within max_tip_distance_km
+    (BO-IND-5).
 
-    Single-source artefacts (BO-IND-4) are left out: a darknet-only or probing-only dip with steady BGP is not
-    evidence of a cut."""
-    degraded = [o for o in outages if o.get("drop_pct", 0.0) >= min_drop_pct and o.get("indicator_id") != "BO-IND-4"]
+    Only a BGP or active-probing drop counts (`core_drop`): a darknet-only dip is not evidence of a cut, whether it
+    is under BO-IND-4's 25% line or BGP and probing went unmeasured (7 Dec 2026 review: three darknet dips of
+    21-23% with BGP steady made a Red Sea corridor item). Single-source artefacts (BO-IND-4: probing down with
+    BGP steady) are left out too."""
+    degraded = [o for o in outages if (core_drop(o) or 0.0) >= min_drop_pct and o.get("indicator_id") != "BO-IND-4"]
     corridor_alerts = []
     for corr in CABLE_CORRIDORS:
         served = [o for o in degraded if o["country"] in corr["countries"]]
@@ -171,14 +191,15 @@ def correlate_cable_corridors(
         if len(concurrent) >= 2:
             affected = concurrent
         elif matched_tips:
-            affected = [max(served, key=lambda o: o["drop_pct"])]
+            affected = [max(served, key=core_drop)]
         else:
             continue
-        avg_drop = round(sum(a["drop_pct"] for a in affected) / len(affected), 1)
+        avg_drop = round(sum(core_drop(a) for a in affected) / len(affected), 1)
         ccs = [a["country"] for a in affected]
         ind_ids = (["BO-IND-2"] if len(affected) >= 2 else []) + (["BO-IND-5"] if matched_tips else [])
         summary = (
-            f"{corr['name']}: connectivity drops in {', '.join(ccs)} (mean -{avg_drop}%) "
+            f"{corr['name']}: BGP or active-probing drops in "
+            f"{', '.join(_moved(a, min_drop_pct) for a in affected)} (mean of each country's larger drop -{avg_drop}%) "
             f"in countries served by shared cables ({', '.join(corr['cables'][:3])})"
         )
         if matched_tips:
