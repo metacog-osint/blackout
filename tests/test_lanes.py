@@ -606,6 +606,19 @@ class TestOdin(unittest.TestCase):
         lon, lat = items[0]["geometry"]["coordinates"]
         self.assertTrue(32 < lat < 42 and -125 < lon < -114)  # inside California, weighted toward the outage
 
+    def test_data_as_of_is_never_after_published_at(self):
+        # The run's stamp is its Worker slot; a reading taken a few minutes later must not date its item after it.
+        with unittest.mock.patch.object(odin, "STATE_THRESHOLD", 10_000):
+            o, _ = odin.fetch_odin(fetch=manifest_fetch(ODIN), now=radar._t(ODIN_NOW))
+        early = "2026-11-13T14:30:00Z"
+        self.assertGreater(o["read_at"], early)
+        fc = live_feed(odin=o, generated_at=early)
+        items = [f["properties"] for f in fc["features"] if f["properties"].get("indicator_id") == "BO-IND-14"]
+        self.assertTrue(items)
+        for f in fc["features"]:
+            self.assertLessEqual(f["properties"]["data_as_of"], f["properties"]["published_at"], f["properties"]["id"])
+        self.assertEqual(lint_errors(fc), {})
+
     def test_failed_county_view_publishes_nothing(self):
         o, problems = odin.fetch_odin(fetch=manifest_fetch(ODIN, fail=("view=county",)), now=radar._t(ODIN_NOW))
         self.assertIsNone(o)

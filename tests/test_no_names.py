@@ -22,7 +22,7 @@ def hits(text):
         if line.startswith("Copyright "):
             continue
         spaced = re.sub(r"([a-z])([A-Z])", r"\1 \2", line)
-        if any(hashlib.sha256(w.lower().encode()).hexdigest() in WORDS for w in re.findall(r"[A-Za-z]+", spaced)):
+        if any(hashlib.sha256(w.lower().encode()).hexdigest() in WORDS for w in re.findall(r"[^\W\d_]+", spaced)):
             found.append(number)
     return found
 
@@ -32,6 +32,7 @@ class NoNames(unittest.TestCase):
         word = "".join(("T", "om"))
         self.assertEqual(hits("a\nset by " + word + "'s rule\nby" + word + " x\nCopyright 2026 " + word), [2, 3])
         self.assertEqual(hits("atom bottom custom"), [])
+        self.assertEqual(hits("S\u00e3o " + "".join(("T", "om")) + "\u00e9 and Pr\u00edncipe"), [])   # a place name
 
     def test_tracked_files_hold_no_personal_name(self):
         listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
