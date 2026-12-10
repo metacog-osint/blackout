@@ -1999,6 +1999,12 @@ def build_feed(snapshot: dict) -> dict:
     # 8. Satellite networks' traffic drops against their weekday-matched normal (BO-IND-21): the network's own traffic.
     features += _satcom_features(snapshot, generated, valid_until, status)
     _place_and_lane(features)
+    # The run is stamped with its Worker slot and a source can be read a few minutes later; the contract does not
+    # let data_as_of be after published_at, so no item is dated later than the run that published it.
+    for f in features:
+        pr = f["properties"]
+        if pr.get("data_as_of") and pr.get("published_at") and pr["data_as_of"] > pr["published_at"]:
+            pr["data_as_of"] = pr["published_at"]
 
     return {
         "type": "FeatureCollection",
