@@ -679,6 +679,7 @@ const DATA_NOTES = [
   ["eia:eia-places", "has no point in eia.PLACES"],
   ["faa", "the FAA's page says NO Advisory"],
   ["iaea:iaea-rss", "IAEA RSS not read; the update was read from the Wayback Machine"],
+  ["blackmarble:earthdata-token", "the Earthdata token expires "],
 ];
 function isDataNote(p) {
   const src = String(p.source || ""), err = String(p.error || "");
