@@ -1743,9 +1743,13 @@ def build_feed(snapshot: dict) -> dict:
         corr_tips = ca.get("tips") or []
         tip_progs = {t.get("program") for t in corr_tips if t.get("program")}
         ind_lines = (2 if ca.get("affected_count", 0) >= 2 else 1) + len(tip_progs)
-        cov = 0.90 if corr_tips else 0.85
+        cov_conf = 0.90 if corr_tips else 0.85  # the confidence rule's input, not a count of readings
         alt_rej = 2 if corr_tips else 1
-        conf = _conf(ind_lines, cov, alt_rej)
+        conf = _conf(ind_lines, cov_conf, alt_rej)
+        # The kit's coverage_fraction (share of expected readings received): the lowest among the corridor
+        # countries' outages, left out when none of them carries a count.
+        read = [(o.get("coverage") or {}).get("fraction") for o in outages if o["country"] in ca.get("countries", [])]
+        read = [f for f in read if f is not None]
         prob = 0.85 if corr_tips else 0.75
         ind_id = "BO-IND-2" if ca.get("affected_count", len(ca.get("countries", []))) >= 2 else "BO-IND-5"
         srcs = [
@@ -1784,7 +1788,7 @@ def build_feed(snapshot: dict) -> dict:
             "direction": "supports",
             "indicator_state": "present",
             "method_version": METHOD,
-            "coverage_fraction": cov,
+            **({"coverage_fraction": min(read)} if read else {}),
             "probability": prob,
             "likelihood_term": likelihood.term_for(prob)["id"],
             **conf,
