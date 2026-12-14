@@ -128,7 +128,8 @@
     "basis": "Additive revisions of tic-feed/2 (18 Nov 2026, D1): the contract string stays tic-feed/2",
     "values": {
       "2.0": "The contract as it stood to kit 0.5.12.",
-      "2.1": "Kit 0.6.0: optional last_change, event times, subject_id, signal, sea_areas, place_basis and a documented health member; tightened data_as_of, countries and anomaly."
+      "2.1": "Kit 0.6.0: optional last_change, event times, subject_id, signal, sea_areas, place_basis and a documented health member; tightened data_as_of, countries and anomaly.",
+      "2.2": "Kit 0.6.24: 2.1 with subject_id, last_change and precision_class required on every item and kit and health required in the header; the other 2.1 fields stay optional."
     }
   },
   "last_change": {

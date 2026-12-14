@@ -30,7 +30,8 @@ first source id, the key of that source in the program's health record. The heal
 from the feed's own `health` member; a lane counts as read when its last success is its last check and, when the entry
 gives a state of its own, that state is fresh, late or up (a source whose items are withheld as stale ends nothing). With no health
 record at all, every lane counts as read: safe only for a program that keeps a failed source's last items in its
-feed. As a guard, a run whose feed has no items at all, with no health record, ends nothing. An item whose lane the
+feed. As a guard, a run whose feed has no items at all ends nothing when it has no health record or when every open
+item's lane reads well (an empty build would otherwise end everything). An item whose lane the
 health record does not name can never end; the command warns, and --lane-map names source ids as lanes
 (usembassy-*=us-embassy-alerts).
 
@@ -124,12 +125,15 @@ def mapped_lane(lane_map: dict):
 
 
 def _content(feature: dict, volatile: tuple = VOLATILE) -> dict:
-    """The item's properties without the fields that change on every run (`volatile`, each source's accessed_at)."""
+    """The item's properties without the fields that change on every run (`volatile`, each source's accessed_at,
+    and checked_at in an item's own `health`, kit 0.6.22)."""
     p = dict((feature or {}).get("properties") or {})
     for k in volatile:
         p.pop(k, None)
     if "sources" in p:
         p["sources"] = [{k: v for k, v in (s or {}).items() if k != "accessed_at"} for s in p.get("sources") or []]
+    if isinstance(p.get("health"), dict):
+        p["health"] = {k: v for k, v in p["health"].items() if k != "checked_at"}
     return p
 
 
@@ -278,7 +282,8 @@ def update(state: dict, feed: dict, health: dict | None, now: datetime, caught: 
             content is compared with the item stored in the state, so a run after a change to `volatile` reports no
             edits for items that did not change
 
-    With neither health nor ok, every lane counts as read, except that a feed with no items ends nothing."""
+    With neither health nor ok, every lane counts as read. A feed with no items ends nothing, unless some open item's
+    lane failed this run (then the lanes read well end theirs)."""
     at = _stamp(now)
     open_ = dict((state or {}).get("open") or {})
     keep_from = _stamp(now - timedelta(days=RECENT_DAYS))
@@ -287,7 +292,10 @@ def update(state: dict, feed: dict, health: dict | None, now: datetime, caught: 
     features = feed.get("features") or []
     if ok is None and health is not None:
         ok = lanes_ok(health)
-    blind = ok is None and not features           # nothing to say which lanes were read, and nothing came: end nothing
+    # A feed with no items ends nothing when nothing says which lanes were read, or when every open item's lane reads
+    # well: a build that lost its items looks the same as one where everything ended at once. The next feed with
+    # items ends what is gone. With some lanes failed, the lanes read well still end their items.
+    blind = not features and (ok is None or all(e.get("lane") in ok for e in open_.values()))
     dropped = {x.get("id") for x in feed.get("dropped") or []}
     seen = set()
     first_run = not open_ and not recent and not (state or {}).get("since")

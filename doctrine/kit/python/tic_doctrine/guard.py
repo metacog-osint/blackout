@@ -1,19 +1,25 @@
 """Stop local machine details reaching a public repo.
 
-    python tic.py guard --base <sha>   check only the lines a pull request adds (and its file names)
+    python tic.py guard --base <sha>   check the lines added since <sha>, the file names and commit messages
     python tic.py guard --all          check every tracked file
     python tic.py guard --hash         read terms from stdin, one per line, and print their hashes
 
 The blocked terms are stored only as salted hashes, so this public file does not list them. Each line is
 split into candidate tokens (drive paths, words, word pairs), and each token's hash is looked up. A finding
 names the file and line and never echoes the term. To add a term, run --hash and paste the result below.
+
+--base needs the base commit in the clone (actions/checkout with fetch-depth: 0). When the base is empty, all
+zeros (a push that creates a branch) or not in the clone, the guard says so and checks the last commit against
+its parent, or every file when the parent is not there either.
 """
 
 import hashlib
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
+from urllib.parse import unquote
 
 SALT = "tic-guard-v1:"
 BLOCKED = frozenset({
@@ -33,6 +39,9 @@ BLOCKED = frozenset({
 
 DRIVE = re.compile(r"(?<![A-Za-z])([A-Za-z]):[\\/]+([^\\/\s\"'`<>|:*?]+)")
 POSIX_DRIVE = re.compile(r"(?<![\w.-])/([a-z])/([\w.~-]+)")
+WSL_DRIVE = re.compile(r"/mnt/([a-z])/([\w.~-]+)")
+# Hyphens and dashes that read as "-" (U+2010 to U+2015, the minus sign U+2212).
+DASHES = dict.fromkeys([*range(0x2010, 0x2016), 0x2212], "-")
 WORD = re.compile(r"[A-Za-z0-9_~-]+")
 
 
@@ -40,9 +49,15 @@ def digest(term: str) -> str:
     return hashlib.sha256((SALT + term).encode("utf-8")).hexdigest()[:24]
 
 
+def plain(line: str) -> list[str]:
+    """The line, and its URL-decoded reading when that differs, with look-alike characters made plain."""
+    forms = [line, unquote(line)] if "%" in line else [line]
+    return [unicodedata.normalize("NFKC", f).translate(DASHES) for f in forms]
+
+
 def tokens(line: str):
     """Yield every candidate token of a line. Words appear as written and in lower case."""
-    for rx in (DRIVE, POSIX_DRIVE):
+    for rx in (DRIVE, POSIX_DRIVE, WSL_DRIVE):
         for m in rx.finditer(line):
             yield f"{m.group(1)}:/{m.group(2)}".lower()
     words = WORD.findall(line)
@@ -54,19 +69,26 @@ def tokens(line: str):
 
 
 def blocked(line: str, terms=BLOCKED) -> bool:
-    return any(digest(t) in terms for t in tokens(line))
+    return any(digest(t) in terms for form in plain(line) for t in tokens(form))
 
 
 def added_lines(diff: str):
-    """Yield (path, line number, text) for each added line of a zero-context unified diff, and each new path."""
-    path, num = None, 0
+    """Yield (path, line number, text) for each added line of a zero-context unified diff, and each new path.
+
+    A "+++ " line names a file only in a file's header, before its first hunk. Inside a hunk it is an added
+    line whose own text starts "++ ".
+    """
+    path, num, header = None, 0, True
     for raw in diff.splitlines():
-        if raw.startswith("+++ "):
+        if raw.startswith("diff --git "):
+            path, header = None, True
+        elif header and raw.startswith("+++ "):
             name = raw[4:].strip().strip('"')
             path = None if name == "/dev/null" else name[2:] if name.startswith("b/") else name
             if path:
                 yield path, 0, path
         elif raw.startswith("@@"):
+            header = False
             m = re.search(r"\+(\d+)", raw)
             num = int(m.group(1)) if m else 0
         elif raw.startswith("+") and path:
@@ -75,8 +97,36 @@ def added_lines(diff: str):
 
 
 def git(*args) -> str:
-    done = subprocess.run(["git", *args], capture_output=True, check=True)
+    done = subprocess.run(["git", *args], stdin=subprocess.DEVNULL, capture_output=True, check=True)
     return done.stdout.decode("utf-8", "replace")
+
+
+def known(rev: str) -> bool:
+    """True when rev names a commit this clone holds."""
+    if not rev or rev.startswith("-") or not rev.strip("0"):
+        return False
+    done = subprocess.run(["git", "rev-parse", "--verify", "--quiet", rev + "^{commit}"], capture_output=True)
+    return done.returncode == 0
+
+
+def since(base: str):
+    """Return (lines to check, note) for what HEAD adds over base.
+
+    The note is None when base is a commit in this clone. Otherwise it says what was checked instead: the last
+    commit against its parent, or every file and every commit message when HEAD has no parent here.
+    """
+    note = None
+    if known(base):
+        log = f"{base}..HEAD"
+    elif known("HEAD^"):
+        base, log = "HEAD^", "HEAD^..HEAD"
+        note = "no usable base commit; checking the last commit only"
+    else:
+        base, log = git("hash-object", "-t", "tree", "--stdin").strip(), "HEAD"
+        note = "no usable base commit and no parent; checking every file"
+    diff = git("-c", "core.quotepath=off", "diff", "--unified=0", "--no-color", "--no-ext-diff", base, "HEAD")
+    messages = git("log", "--format=%B", log).splitlines()
+    return [*added_lines(diff), *(("commit message", i, text) for i, text in enumerate(messages, 1))], note
 
 
 def scan_all():
@@ -103,9 +153,9 @@ def main(argv) -> int:
     if "--all" in argv:
         lines = scan_all()
     elif "--base" in argv and argv.index("--base") + 1 < len(argv):
-        base = argv[argv.index("--base") + 1]
-        lines = added_lines(git("-c", "core.quotepath=off", "diff", "--unified=0", "--no-color", "--no-ext-diff",
-                                base, "HEAD"))
+        lines, note = since(argv[argv.index("--base") + 1])
+        if note:
+            print(f"guard: {note}")
     else:
         print(__doc__)
         return 2

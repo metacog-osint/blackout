@@ -94,6 +94,9 @@ def probe_one(src: dict, now: datetime, timeout: float = 20.0) -> dict:
         return out
     age = (now - t).total_seconds()
     out.update(latest=t.strftime("%Y-%m-%dT%H:%M:%SZ"), age_s=int(age))
+    if age < -86400:             # a time more than a day ahead says nothing about how current the source is
+        out.update(state="up", note="newest time is in the future, so its age was not judged")
+        return out
     out["state"] = "fresh" if age <= cadence else "late" if age <= 2 * cadence else "stale"
     return out
 
