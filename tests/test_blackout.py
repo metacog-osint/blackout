@@ -633,6 +633,29 @@ class SingleSignalTests(unittest.TestCase):
         self.assertTrue(any(i.startswith("blackout:outage:se:") for i in ids))
 
 
+class CorridorCoverageTests(unittest.TestCase):
+    """A corridor judgment's coverage_fraction is the lowest of its countries' outages, not the confidence input."""
+
+    def _item(self, coverage, tips):
+        raw = {"mode": "live", "generated_at": "2026-11-01T12:00:00Z",
+               "raw_outages": [outage("TW", "2026-11-01T09:30:00Z", bgp=30.0, probing=27.0, coverage=coverage)]}
+        snap = blackout_cli.build_snapshot(raw)
+        snap["corridor_alerts"] = cables.correlate_cable_corridors(snap["outages"], tips=tips) or [{
+            "corridor_id": "taiwan-strait-luzon", "name": "Taiwan Strait and Luzon", "countries": ["TW"],
+            "mean_drop_pct": 70.0, "start_time": "2026-11-01T09:30:00Z", "summary": "Drop.", "lat": 22.0, "lon": 120.0,
+            "affected_count": 1, "indicator_ids": ["BO-IND-5"], "tips": []}]
+        fc = feed.build_feed(snap)
+        self.assertEqual(lint_errors(fc), {})
+        return next(f["properties"] for f in fc["features"] if f["properties"]["id"].startswith("blackout:corridor:"))
+
+    def test_with_and_without_tips(self):
+        for tips, weight in (([TestTipsAndJudgments.TW_QUAKE], 0.9), ([], 0.85)):
+            p = self._item({"signal": "bgp", "points": 11, "expected": 20}, tips)
+            self.assertEqual(p["coverage_fraction"], 0.55)
+            self.assertEqual(p["confidence"], feed._conf(1 + bool(tips), weight, 1 + bool(tips))["confidence"])
+            self.assertNotIn("coverage_fraction", self._item(None, tips))  # not counted: no number is made up
+
+
 class CoverageTests(unittest.TestCase):
     """coverage_fraction is the share of expected readings; an anomaly under 0.9 keeps its tier and says so."""
 
