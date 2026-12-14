@@ -1644,7 +1644,7 @@
  "not_found": [
   {
    "operator": "Amazon Kuiper (Amazon Leo)",
-   "searched": "ARIN asns;name=*Kuiper* and orgs;name=*Kuiper* (none); RIPE organisation 'Kuiper' (only 'Kuiper Communications Limited', GB, an end-user org created 2026-05-09 with no ASN and no stated link to Amazon); APNIC RDAP entities fn=*Kuiper* (one individual); PeeringDB 'Kuiper' (none). Amazon's AS16509 deliberately not counted. aboutamazon.com now titles the programme 'Amazon Leo'; 'Leo' was not searched."
+   "searched": "ARIN asns;name=*Kuiper* and orgs;name=*Kuiper* (none); RIPE organisation 'Kuiper' (only 'Kuiper Communications Limited', GB, an end-user org created 2026-05-09 with no ASN and no stated link to Amazon); APNIC RDAP entities fn=*Kuiper* (one individual); PeeringDB 'Kuiper' (none). Amazon's AS16509 deliberately not counted. aboutamazon.com now titles the programme 'Amazon Leo'; 'Leo' was not searched. Searched again 14 Dec 2026: ARIN orgs and asns by name, RIPE organisations, APNIC RDAP entities, PeeringDB org and network names for 'Amazon Leo' (nothing). 'Kuiper' in RIPE still gives only Kuiper Communications Limited, with no ASN."
   },
   {
    "operator": "Astranis",
@@ -1656,7 +1656,7 @@
   },
   {
    "operator": "Es'hailSat (Qatar)",
-   "searched": "RIPE organisation 'Eshailsat', \"Es'hailSat\", 'Eshail', 'Qatar Satellite'; PeeringDB 'Eshail'. No match."
+   "searched": "RIPE organisation 'Eshailsat', \"Es'hailSat\", 'Eshail', 'Qatar Satellite'; PeeringDB 'Eshail'. No match. Searched again 14 Dec 2026 in ARIN, RIPE, APNIC and PeeringDB for 'Eshail', \"Es'hail\" and 'Qatar Satellite'. No match."
   },
   {
    "operator": "Azercosmos",
@@ -1676,7 +1676,7 @@
   },
   {
    "operator": "China Satellite Network Group (China Satnet, Guowang) and Spacesail / Shanghai Spacecom (Qianfan)",
-   "searched": "APNIC RDAP entities 'China Satnet', 'Satnet', 'Guowang', 'Spacesail', 'Shanghai Spacecom', 'Qianfan' (only unrelated individuals); PeeringDB none. Only AS17988 (China Satellite Communications (HongKong)) found for China Satcom."
+   "searched": "APNIC RDAP entities 'China Satnet', 'Satnet', 'Guowang', 'Spacesail', 'Shanghai Spacecom', 'Qianfan' (only unrelated individuals); PeeringDB none. Only AS17988 (China Satellite Communications (HongKong)) found for China Satcom. Searched again 14 Dec 2026: ARIN orgs and asns by name, RIPE organisations, APNIC RDAP entities, PeeringDB org and network names for 'Guowang', 'Qianfan', 'SpaceSail', 'Shanghai Spacesail', 'Shanghai Yuanxin' and 'China Satellite Network' (only unrelated individuals)."
   },
   {
    "operator": "Optus satellite",
@@ -1688,7 +1688,7 @@
   },
   {
    "operator": "Telesat Canada (own ASN)",
-   "searched": "ARIN orgs TELESA-2 and TELESA-4 'Telesat Canada' own no ASNs; the Telesat-named ASNs found belong to Telesat Network Services (ex Loral Skynet) and Telesat International Ltd. AS57888 is a Croatian lookalike."
+   "searched": "ARIN orgs TELESA-2 and TELESA-4 'Telesat Canada' own no ASNs; the Telesat-named ASNs found belong to Telesat Network Services (ex Loral Skynet) and Telesat International Ltd. AS57888 is a Croatian lookalike. Checked again 14 Dec 2026: no ASN under the ARIN 'Telesat Canada' organisations; the Telesat ASNs already listed are unchanged."
   },
   {
    "operator": "Starlink India (Starlink Satellite Communications Private Limited)",
@@ -1725,5 +1725,10 @@
    "reason": "vehicle telematics; matched the name Hughes"
   }
  ],
- "note": "Holder names and classes are from the registries and the operators' own sites, as read on checked_at; classes say what a network is registered and sold as, not traffic measured. Kept for search and filtering: nothing found is dropped."
+ "note": "Holder names and classes are from the registries and the operators' own sites, as read on checked_at; classes say what a network is registered and sold as, not traffic measured. Kept for search and filtering: nothing found is dropped.",
+ "research_triggers": [
+  "A satellite communications operator appears in Orbit's catalog that has no row here and no not_found entry.",
+  "Launch's launch history shows new batches for a constellation with no row here (Amazon Leo; Guowang and Qianfan, using the NotamForChina and Joey0609 history for Chinese batches).",
+  "One of those operators, or one in not_found, announces that service is open to customers in a country."
+ ]
 }
