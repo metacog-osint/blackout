@@ -125,6 +125,9 @@
           showed, including when it was not read.
           IODA's own event score is a magnitude, never a percentage. A signal that can't be read is shown as not
           measured; nothing is filled in from another signal.</p>
+        <p>Blackout reads IODA's country series only. An outage confined to one region, city or network moves a country's
+          total too little to reach the line, so it can be missing here: no outage listed means none seen at country
+          level. NetBlocks and Cloudflare Radar, below, sometimes report those smaller outages.</p>
       </details>
       <p id="outage-note" class="line muted" hidden></p>
       <div id="outage-list" class="rows" data-tic-fold></div>
