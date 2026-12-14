@@ -772,12 +772,37 @@ class TestResolvedIncidents(unittest.TestCase):
             logged = []
             for _ in range(2):
                 (root / "site" / "data" / "feed.geojson").write_text(built, encoding="utf-8")
-                self.assertEqual(blackout_cli.log_history(root), 0)
+                with mock.patch.object(blackout_cli, "coverage") as count:   # the weekly count reads the network
+                    self.assertEqual(blackout_cli.log_history(root), 0)
+                count.assert_called_once()
                 logged = [json.loads(s) for p in (root / "history" / "log").rglob("*.jsonl")
                           for s in p.read_text(encoding="utf-8").splitlines()]
             mine = [x for x in logged if x.get("seen_live") is False]
             self.assertEqual([x["change"] for x in mine], ["new", "ended"])
             self.assertEqual(mine[1]["ended_at"], "2026-11-11T18:58:05Z")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_coverage_counts_listed_incidents_and_backfills_the_missing_once(self):
+        def fetch(url):
+            if url != status_feeds.FEED_BY_ID["slack"]["history_url"]:
+                raise OSError("not read in this test")
+            return (STATUS / "slack_history_2026-11-13.json").read_bytes()
+        root = Path(tempfile.mkdtemp())
+        since = datetime.fromisoformat("2026-11-11T00:00:00+00:00")
+        now = datetime.fromisoformat("2026-11-13T00:00:00+00:00")
+        try:
+            self.assertTrue(blackout_cli.coverage_due(root, now))
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                first = blackout_cli.coverage(root, since=since, backfill=True, now=now, fetch=fetch)
+                second = blackout_cli.coverage(root, since=since, backfill=True, now=now, fetch=fetch)
+            self.assertGreater(first["listed"], 0)
+            self.assertEqual(first["stored"], 0)
+            self.assertEqual(second["stored"], second["listed"])
+            lines = (root / "history" / "backfill" / "provider-incidents.jsonl").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), first["listed"])
+            self.assertTrue(all(json.loads(x)["backfilled"] for x in lines))
+            self.assertFalse(blackout_cli.coverage_due(root, now))
         finally:
             shutil.rmtree(root, ignore_errors=True)
 

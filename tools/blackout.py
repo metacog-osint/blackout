@@ -4,6 +4,7 @@
     python tools/blackout.py build
     python tools/blackout.py check
     python tools/blackout.py history     # log what changed since the last run, resolved provider incidents included
+    python tools/blackout.py coverage    # provider incidents listed against stored (history runs it weekly)
     python tools/blackout.py archive     # live data to history/ (retention archives)
     python tools/blackout.py archive-full --dir D   # NetBlocks posts with excerpts into D (the private archive's copy)
     python tools/blackout.py retire-legacy --dir D  # remove the old public history/netblocks-posts.jsonl once D holds it
@@ -870,6 +871,77 @@ def private_netblocks(cmd: str, private: Path, root: Path = ROOT) -> int:
     return 0
 
 
+COVERAGE_DAYS = 7          # the weekly stored-against-listed count of provider incidents
+
+
+def _listed_ended(since: datetime, fetch) -> tuple[list[dict], list[str]]:
+    """(incidents each provider's own history lists as ended at or after `since`, ids of feeds read). Only the feeds
+    whose format can tell which incidents ended (status_feeds.RESOLVED); a feed that fails is left out."""
+    ended, read = [], []
+    for f in status_feeds.FEEDS:
+        if f["format"] not in status_feeds.RESOLVED:
+            continue
+        try:
+            found = status_feeds.RESOLVED[f["format"]](fetch(f.get("history_url") or f["url"]), since)
+        except Exception as exc:
+            print(f"[blackout:coverage] {f['id']}: not read: {type(exc).__name__}: {exc}"[:300], file=sys.stderr)
+            continue
+        read.append(f["id"])
+        ended += [{**i, "feed": f["id"], "provider": f["provider"], "provider_label": f["label"]} for i in found]
+    return ended, read
+
+
+def coverage(root: Path = ROOT, since: datetime | None = None, backfill: bool = False, now: datetime | None = None,
+             fetch=status_feeds._get) -> dict:
+    """Count the incidents each provider lists as ended since `since` (a week ago by default) against those in the
+    history log, and append the counts to history/provider-coverage.jsonl. With `backfill`, the missing ones are
+    appended to history/backfill/provider-incidents.jsonl as ended history lines marked `backfilled`."""
+    now = now or datetime.now(timezone.utc)
+    since = since or now - timedelta(days=COVERAGE_DAYS)
+    ended, read = _listed_ended(since, fetch)
+    hist = root / "history"
+    stored = {x["id"] for x in history.read_days(hist, since.strftime("%Y-%m-%d"), now.strftime("%Y-%m-%d"))}
+    extra = hist / "backfill" / "provider-incidents.jsonl"
+    if extra.exists():
+        stored |= {json.loads(l)["id"] for l in extra.read_text(encoding="utf-8").splitlines() if l.strip()}
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    features = feed.resolved_features({"mode": "live", "generated_at": stamp, "provider_resolved": ended})
+    missing = [f for f in features if f["properties"]["id"] not in stored]
+    lanes = {f["id"]: f["source_id"] for f in status_feeds.FEEDS}
+    per_feed = {}
+    for i in read:
+        mine = [f for f in features if f["properties"]["id"].startswith(f"blackout:provider-status:{i}:")]
+        per_feed[i] = {"listed": len(mine), "stored": sum(f["properties"]["id"] in stored for f in mine)}
+    row = {"at": stamp, "since": since.strftime("%Y-%m-%dT%H:%M:%SZ"), "listed": len(features),
+           "stored": len(features) - len(missing), "feeds": per_feed,
+           "missing": sorted(f["properties"]["id"] for f in missing)}
+    hist.mkdir(parents=True, exist_ok=True)
+    with (hist / "provider-coverage.jsonl").open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+    if backfill and missing:
+        extra.parent.mkdir(parents=True, exist_ok=True)
+        ends = {f"blackout:provider-status:{e['feed']}:": e for e in ended}
+        with extra.open("a", encoding="utf-8", newline="\n") as fh:
+            for f in missing:
+                pid = f["properties"]["id"]
+                feed_id = pid.split(":")[2]
+                line = {"format": history.FORMAT, "at": stamp, "change": "ended", "id": pid, "subject_id": pid,
+                        "program": "blackout", "lane": lanes[feed_id], "ended_at": f["properties"].get("valid_until"),
+                        "seen_live": False, "backfilled": True, "item": f}
+                fh.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
+    print(f"coverage: {row['stored']} of {row['listed']} listed provider incidents stored since {row['since']}"
+          + (f"; {len(missing)} backfilled" if backfill else ""))
+    return row
+
+
+def coverage_due(root: Path, now: datetime) -> bool:
+    p = root / "history" / "provider-coverage.jsonl"
+    if not p.exists():
+        return True
+    last = json.loads(p.read_text(encoding="utf-8").strip().splitlines()[-1])["at"]
+    return now - datetime.fromisoformat(last.replace("Z", "+00:00")) >= timedelta(days=COVERAGE_DAYS)
+
+
 def log_history(root: Path = ROOT) -> int:
     """The kit's history step (tic-history/1) on the built feed, with the provider incidents that ended since the
     last run passed as `caught`: fills last_change on the feed and writes site/data/ended.geojson."""
@@ -890,6 +962,11 @@ def log_history(root: Path = ROOT) -> int:
     between = sum(1 for x in lines if x["change"] == "ended" and x.get("seen_live") is False)
     print(f"history: {n['new']} new, {n['changed']} changed, {n['edited']} edited, {n['ended']} ended ({between} resolved between runs); "
           f"{len(state.get('open') or {})} open; {len(ended['features'])} ended in the last {history.ENDED_DAYS} days")
+    if snap.get("mode") == "live" and coverage_due(root, now):
+        try:
+            coverage(root, now=now)
+        except Exception as exc:  # the count is a check; it never fails the history step
+            print(f"::warning::provider coverage count failed: {type(exc).__name__}: {exc}"[:300])
     return 0
 
 
@@ -901,12 +978,19 @@ def main(argv=None) -> int:
     sub.add_parser("build")
     sub.add_parser("archive")
     sub.add_parser("history")
+    c_cov = sub.add_parser("coverage")
+    c_cov.add_argument("--since", help="ISO 8601 UTC; default a week ago")
+    c_cov.add_argument("--backfill", action="store_true", help="store the listed incidents the log lacks")
     for name in ("archive-full", "retire-legacy"):
         s = sub.add_parser(name)
         s.add_argument("--dir", required=True, help="folder holding the private netblocks-posts.jsonl")
     sub.add_parser("check")
     args = ap.parse_args(argv)
 
+    if args.cmd == "coverage":
+        since = datetime.fromisoformat(args.since.replace("Z", "+00:00")) if args.since else None
+        coverage(since=since, backfill=args.backfill)
+        return 0
     if args.cmd == "history":
         return log_history()
     if args.cmd == "collect":
