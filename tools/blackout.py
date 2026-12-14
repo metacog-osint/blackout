@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from blackout import archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, iaea, ioda, itu, netblocks, odin, ooni, radar, satcom, status_feeds, stop, trends  # noqa: E402
+from blackout import archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, iaea, ioda, itu, netblocks, noisefloor_context, odin, ooni, radar, satcom, status_feeds, stop, trends  # noqa: E402
 from tic_doctrine import contract, history, registers, tips as doctrine_tips  # noqa: E402
 
 # Made-up records for building and testing the pipeline offline. Everything built from them is published with
@@ -330,7 +330,7 @@ def build_snapshot(raw: dict | None = None) -> dict:
 
 
 SOURCE_BUDGET_S = 300   # one source's whole read: a backstop over each module's own deadline (24 Nov 2026)
-SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 90}  # by problem name. SATCOM: 117
+SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 90, "noisefloor": 60}  # by problem name. SATCOM: 117
 #   one-series Radar requests with 429 waits; 162 s in a local live run (24 Nov 2026), and collections reached 818 s.
 #   IODA ASN watch: ten IODA requests of up to 30 s each; 5.8 s when IODA answers, its whole 300 s when IODA hangs.
 COLLECT_BUDGET_S = 780  # every source together. update.yml's job stops at 15 min; the steps after the collection took
@@ -340,7 +340,7 @@ COLLECT_BUDGET_S = 780  # every source together. update.yml's job stops at 15 mi
 # sources after it: in four runs of 26 Nov 2026 a hung IODA (ioda-asn 300 s) and EIA's 180 s deadline left FAA,
 # Bluesky, GDELT, Citizen Lab, tips, NetBlocks and trends unread or cut short.
 COLLECT_ORDER = ("ioda", "ooni-window", "ooni", "ioda-asn", "status", "radar", "radar:bgp", "satcom", "stop", "odin",
-                 "blackmarble", "faa", "bluesky", "gdelt", "citizenlab", "tips", "netblocks", "trends")
+                 "blackmarble", "faa", "bluesky", "gdelt", "citizenlab", "tips", "netblocks", "trends", "noisefloor")
 RESERVE_S = 10.0                      # every source but trends took 0.1-10.6 s in the runs of 25-26 Nov 2026
 RESERVES_S: dict[str, float] = {"trends": 90.0}  # trends: 12-31.5 s, reading IODA and Radar again
 # Read beside the others from the start of the collection: each has its own host and needs nothing the others read.
@@ -462,6 +462,7 @@ def collect(live: bool = False) -> dict:
     gdelt_counts = None  # the GDELT per-file matches to carry (data/gdelt-counts.json); live runs only
     gdelt_new = None  # the GDELT files read this run, in full, for the retention archive (never published)
     trends_doc = None  # the 60-day daily series per country (data/trends.json); live runs only
+    noisefloor_doc = None  # Noisefloor's readings beside Starlink's countries (page only); live runs only
     netblocks_doc = None  # every NetBlocks post, parsed (data/netblocks.json); live runs only
     if not live:
         snap = json.loads(json.dumps(SEED_SNAPSHOT))
@@ -633,6 +634,14 @@ def collect(live: bool = False) -> dict:
             print(f"[blackout:collect] trends failed; the last good trends.json is kept, marked stale: {exc}",
                   file=sys.stderr)
             problems.append({"source": "trends", "error": f"{type(exc).__name__}: {exc}"[:200]})
+        # Noisefloor's GPS interference readings beside Starlink's countries (page only). A failure is written in the
+        # document itself and never in `problems`: it is context, so no lane's health and nothing in the feed moves.
+        if noisefloor_context.countries(snap.get("satcom_traffic")):
+            try:
+                noisefloor_doc = budget.run("noisefloor", noisefloor_context.fetch, now, snap["satcom_traffic"])
+            except Exception as exc:
+                print(f"[blackout:collect] Noisefloor not read; no context on the Satellite tab: {exc}", file=sys.stderr)
+                noisefloor_doc = noisefloor_context.failed(now, exc)
         # The sources read beside the others since the start (BACKGROUND), each within its own budget.
         try:
             snap["znpp"], znpp_problems = budget.wait("iaea")
@@ -674,6 +683,11 @@ def collect(live: bool = False) -> dict:
         trends_path.write_text(trends.dumps(trends_doc), encoding="utf-8", newline="\n")
     elif trends_path.exists():  # a live run keeps the last good series, marked stale (above); a seed run has none
         trends_path.unlink()
+    nf_path = data_dir / noisefloor_context.NAME
+    if noisefloor_doc:
+        nf_path.write_text(_compact(noisefloor_doc), encoding="utf-8", newline="\n")
+    elif nf_path.exists():
+        nf_path.unlink()
     nb_path = data_dir / netblocks.NAME
     nb_full = data_dir / netblocks.FULL_NAME  # local only: read by `archive-full`, never copied to site/
     if netblocks_doc:
@@ -784,6 +798,11 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
         files[f"data/{trends.NAME}"] = trends_src.read_text(encoding="utf-8")
     elif (root / "site" / "data" / trends.NAME).exists():
         (root / "site" / "data" / trends.NAME).unlink()
+    nf_src = root / "data" / noisefloor_context.NAME  # context for the Satellite tab; published from live runs only
+    if snap.get("mode") == "live" and nf_src.exists():
+        files[f"data/{noisefloor_context.NAME}"] = nf_src.read_text(encoding="utf-8")
+    elif (root / "site" / "data" / noisefloor_context.NAME).exists():
+        (root / "site" / "data" / noisefloor_context.NAME).unlink()
     nb_src = root / "data" / netblocks.NAME  # every NetBlocks post parsed, with its link (excerpt: recent posts only)
     if snap.get("mode") == "live" and nb_src.exists():
         files[f"data/{netblocks.NAME}"] = nb_src.read_text(encoding="utf-8")
