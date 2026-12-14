@@ -10,7 +10,7 @@ from tic_doctrine.contract import UTC_RE
 from . import bgp, blackmarble, bluesky, eaglei, eia, faa, gdelt, iaea, ioda, itu, netblocks, odin, satcom, status_feeds, stop
 
 SITE = "https://blackout.theintelligence.company"
-CONTRACT_REV = "2.1"  # feed contract revision 2.1 (kit 0.6.0, 18 Nov 2026): fields added beside the old keys
+CONTRACT_REV = "2.2"  # feed contract revision 2.2: every item carries subject_id, last_change and precision_class
 
 
 def _rev21(props: dict, subject: str, start: str | None = None, end: str | None = None, precision: str | None = None,

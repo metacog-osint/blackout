@@ -10,7 +10,7 @@ import math
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import CONTRACT, CONTRACT_REV, likelihood, vocab
+from . import CONTRACT, CONTRACT_REV, STRICT_REVS, likelihood, vocab
 
 UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$")
 HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -38,6 +38,10 @@ HEALTH_KEYS = ("state", "checked_at", "last_ok", "last_error", "failures", "data
 LANGUAGE_KEY_URL = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/language-key.md"
 HOLD_HOURS = 72          # D5: an event or notice is an anomaly within 72 hours of its change, unless the program says
 FLAG_RATE_CAP = 0.05     # D5: a series flagged on more than 5% of its baseline readings is not an anomaly rule
+
+
+# ISO 3166-1 codes left for private use, which name no country: AA, QM to QZ, XA to XZ, ZZ.
+USER_ASSIGNED_RE = re.compile(r"^(AA|Q[M-Z]|X[A-Z]|ZZ)$")
 
 
 def parse_utc(v) -> datetime | None:
@@ -273,6 +277,8 @@ def check_header(h: dict) -> list[tuple[str, str, str]]:
     for key in ("program", "generated_at", "licence", "attribution"):
         if not h.get(key):
             out.append((GENERAL, "error", f"feed header {key} missing"))
+    if h.get("generated_at") and parse_utc(h["generated_at"]) is None:
+        out.append((GENERAL, "error", f"feed header generated_at={h['generated_at']!r} is not ISO 8601 UTC ending in Z"))
     if not h.get("language_key"):
         out.append(("uncertainty", "warning", "feed header language_key (link to the likelihood and confidence key) missing"))
     elif h["language_key"] != LANGUAGE_KEY_URL:
@@ -285,13 +291,20 @@ def check_header(h: dict) -> list[tuple[str, str, str]]:
         out.append((GENERAL, "error", f"feed header contract_rev={rev!r} not in {sorted(vocab.enum('contract_rev'))}"))
     kit = h.get("kit")
     if kit is None:
-        out.append((REVISION, "warning", REV_NOTE + "feed header kit (the vendored kit version) absent"))
+        if rev != "2.2":
+            out.append((REVISION, "warning", REV_NOTE + "feed header kit (the vendored kit version) absent"))
     elif not (isinstance(kit, str) and KIT_RE.match(kit)):
         out.append((GENERAL, "error", f"feed header kit={kit!r} must be a kit version such as '0.6.0'"))
+    if rev == "2.2":
+        # Revision 2.2 (kit 0.6.24): a feed that states it carries kit and health.
+        for key in ("kit", "health"):
+            if h.get(key) is None:
+                out.append((GENERAL, "error", f"feed header {key} missing (required at revision 2.2)"))
     if h.get("health") is None:
-        out.append((REVISION, "warning", REV_NOTE + "feed header health absent"))
+        if rev != "2.2":
+            out.append((REVISION, "warning", REV_NOTE + "feed header health absent"))
     else:
-        out += check_health(h["health"], strict=rev == CONTRACT_REV)
+        out += check_health(h["health"], strict=rev in STRICT_REVS)
     return out
 
 
@@ -394,11 +407,16 @@ def _check_zone_subject(sid: str, warn) -> None:
         warn(GENERAL, f"subject_id zone {key!r} is not in the shared zone list (vocab/zones.json, Watchfloor's)")
 
 
-def _check_revision(p: dict, geom, strict: bool, err, warn) -> None:
+def _check_revision(p: dict, geom, strict: bool, err, warn, rev22: bool = False) -> None:
     """Revision 2.1 (kit 0.6.0): the new optional fields' shape when present (errors), their absence (warnings), the
-    tightened meanings of data_as_of and tier anomaly (warnings, or errors under strict for data_as_of)."""
+    tightened meanings of data_as_of and tier anomaly (warnings, or errors under strict for data_as_of).
+    Revision 2.2 (rev22, kit 0.6.24): subject_id, last_change and precision_class, which every feed sends, are
+    compulsory; their absence is an error. The other fields stay notices."""
     def note(msg):
         warn(REVISION, REV_NOTE + msg)
+
+    def required(msg):
+        (err(GENERAL, msg.replace(" absent", " missing (required at revision 2.2)")) if rev22 else note(msg))
 
     published = parse_utc(p.get("published_at"))
 
@@ -415,7 +433,7 @@ def _check_revision(p: dict, geom, strict: bool, err, warn) -> None:
     if lca is not None and parse_utc(lca) is None:
         err(GENERAL, f"last_change_at={lca!r} is not ISO 8601 UTC ending in Z")
     if lc is None:
-        note("last_change absent")
+        required("last_change absent")
         if lca is not None:
             err(GENERAL, "last_change_at without last_change")
     elif lc != "none" and lca is None:
@@ -450,7 +468,7 @@ def _check_revision(p: dict, geom, strict: bool, err, warn) -> None:
     # F3. Subject id.
     sid = p.get("subject_id")
     if sid is None:
-        note("subject_id absent")
+        required("subject_id absent")
     elif not isinstance(sid, str) or not sid or any(ch.isspace() for ch in sid):
         err(GENERAL, "subject_id must be a non-empty string with no spaces")
     elif sid != p.get("id"):
@@ -492,7 +510,7 @@ def _check_revision(p: dict, geom, strict: bool, err, warn) -> None:
     elif pb is None and p.get("countries"):
         note("place_basis absent on an item that names countries")
     if p.get("precision_class") is None:
-        note("precision_class absent (required at revision 2.2)")
+        required("precision_class absent")
     elif p.get("precision_class") == "area" and isinstance(geom, dict) and geom.get("type") in ("Point", "MultiPoint"):
         note("precision_class 'area' drawn as a point: geometry is the true footprint")
 
@@ -527,8 +545,9 @@ def _check_revision(p: dict, geom, strict: bool, err, warn) -> None:
 def check(item: dict, registers: dict | None = None, rev: str | None = None) -> list[tuple[str, str, str]]:
     """All problems with one item. registers (optional) holds the program's
     requirement, warning-problem and indicator ids for link checks. rev is the
-    feed header's contract_rev: under "2.1" the tightened meaning of data_as_of
-    is an error, otherwise a warning."""
+    feed header's contract_rev: under "2.1" or "2.2" the tightened meaning of
+    data_as_of is an error, otherwise a warning; under "2.2" subject_id,
+    last_change and precision_class are required."""
     p, geom = split(item)
     out = []
 
@@ -552,7 +571,7 @@ def check(item: dict, registers: dict | None = None, rev: str | None = None) -> 
         if v is None:
             if required:
                 err(std, f"{key} missing")
-        elif not isinstance(v, str) or not UTC_RE.match(v):
+        elif parse_utc(v) is None:             # also refuses a real-looking but impossible time (month 13)
             err(std, f"{key}={v!r} is not ISO 8601 UTC ending in Z")
 
     judged = is_judgment(p)
@@ -563,18 +582,25 @@ def check(item: dict, registers: dict | None = None, rev: str | None = None) -> 
     for key in ("id", "program", "title"):
         if not p.get(key):
             err(GENERAL if key != "title" else "argumentation", f"{key} missing")
+    if p.get("title") and not isinstance(p["title"], str):
+        err("argumentation", "title must be text")
     one_of(GENERAL, "status", vocab.enum("status"))
     one_of(GENERAL, "msg_type", vocab.enum("msg_type"))
     one_of(GENERAL, "human_review", vocab.enum("human_review"))
     one_of(GENERAL, "us_person_data", vocab.enum("us_person_data"))  # a label for consumers, not a restriction
     utc("sources", "data_as_of")
     utc("sources", "published_at")
+    published = parse_utc(p.get("published_at"))
+    if published and published > datetime.now(timezone.utc) + timedelta(days=1):
+        warn("sources", f"published_at={p['published_at']!r} is in the future")
     utc(GENERAL, "valid_until", required=False)
     countries = p.get("countries")
     if countries is None:
         err(GENERAL, "countries missing (use [] for none)")
     elif not isinstance(countries, list) or any(not isinstance(c, str) or not COUNTRY_RE.match(c) for c in countries):
         err(GENERAL, "countries must be ISO 3166-1 alpha-2 codes (XK allowed)")
+    elif any(c != "XK" and USER_ASSIGNED_RE.match(c) for c in countries):
+        err(GENERAL, f"countries {countries} holds a user-assigned code that names no country (XK allowed)")
     subs = p.get("subdivisions")
     if subs is not None:
         if not isinstance(subs, list) or any(not isinstance(s, str) or not SUBDIVISION_RE.match(s) for s in subs):
@@ -623,8 +649,13 @@ def check(item: dict, registers: dict | None = None, rev: str | None = None) -> 
     sources = p.get("sources")
     if not sources:
         err("sources", "sources[] missing or empty")
+    elif not isinstance(sources, list):
+        err("sources", "sources must be a list")
     else:
         for i, s in enumerate(sources):
+            if not isinstance(s, dict):
+                err("sources", f"sources[{i}] must be an object")
+                continue
             for key in ("publisher", "licence"):
                 if not s.get(key):
                     err("sources", f"sources[{i}].{key} missing")
@@ -659,7 +690,7 @@ def check(item: dict, registers: dict | None = None, rev: str | None = None) -> 
     if cov is None:
         if p.get("indicator_state") != "no_data":
             warn("sources", "coverage_fraction missing")
-    elif not isinstance(cov, (int, float)) or not 0 <= cov <= 1:
+    elif isinstance(cov, bool) or not isinstance(cov, (int, float)) or not 0 <= cov <= 1:
         err("sources", "coverage_fraction must be 0 to 1")
 
     # 2. Uncertainty.
@@ -677,6 +708,19 @@ def check(item: dict, registers: dict | None = None, rev: str | None = None) -> 
         one_of("uncertainty", "confidence", {"low", "moderate", "high"})
         if not p.get("confidence_basis"):
             err("uncertainty", "confidence_basis missing")
+    elif p.get("kind") == "observation":
+        for key in ("probability", "likelihood_term"):
+            if p.get(key) is not None:
+                err("uncertainty", f"an observation carries no {key} (a likelihood belongs to a judgment)")
+        if p.get("confidence") is not None:
+            warn("uncertainty", "an observation carries no confidence (confidence belongs to a judgment)")
+    elif p.get("probability") is not None:
+        try:
+            expected = likelihood.term_for(p["probability"])["id"]
+            if p.get("likelihood_term") is not None and p["likelihood_term"] != expected:
+                err("uncertainty", f"likelihood_term should be {expected!r} for probability {p['probability']}")
+        except (ValueError, TypeError) as e:
+            err("uncertainty", str(e))
     if p.get("tier") == "anomaly" and not p.get("baseline_ref"):
         err("uncertainty", "an anomaly needs baseline_ref (baseline id, window, fixed or rolling)")
 
@@ -749,5 +793,21 @@ def check(item: dict, registers: dict | None = None, rev: str | None = None) -> 
     if geom is None and p.get("precision_class") not in (None, "none", "country", "admin1"):
         err("visual", f"precision_class={p.get('precision_class')!r} but geometry is null")
 
-    _check_revision(p, geom, rev == CONTRACT_REV, err, warn)
+    # Links a page may open (kit 0.6.26): only web addresses, so a feed cannot hand a reader a javascript: or data:
+    # link. http still passes; a page that wants https only tests for it itself.
+    for where, url in [("link", p.get("link")), ("visual.url", vis.get("url") if isinstance(vis, dict) else None)] + \
+            [(f"sources[{i}].url", s.get("url")) for i, s in enumerate(sources or []) if isinstance(s, dict)]:
+        if url is not None and not web_address(url):
+            err("sources" if where.startswith("sources") else "visual",
+                f"{where}={str(url)[:60]!r} is not an http or https address")
+
+    _check_revision(p, geom, rev in STRICT_REVS, err, warn, rev22=rev == "2.2")
     return out
+
+
+def web_address(url) -> bool:
+    """True for a string that is an absolute http or https address with a host."""
+    if not isinstance(url, str):
+        return False
+    scheme, sep, rest = url.strip().partition("://")
+    return bool(sep) and scheme.lower() in ("http", "https") and bool(rest) and not rest.startswith("/")

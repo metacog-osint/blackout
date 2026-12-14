@@ -58,7 +58,8 @@ def tooltip(p: float) -> str:
 
 def fields(p: float) -> dict:
     """The contract fields for a probability: probability and likelihood_term."""
-    return {"probability": round(float(p), 4), "likelihood_term": term_for(p)["id"]}
+    q = round(float(p), 4)                  # round first, so the term matches the stored number at a band edge
+    return {"probability": q, "likelihood_term": term_for(q)["id"]}
 
 
 def normalise(probs: dict) -> dict:

@@ -8,9 +8,17 @@ is [`schema/feed-item-v2.schema.json`](../schema/feed-item-v2.schema.json); the 
 
 **Revision 2.1 (kit 0.6.0, 18 Nov 2026).** An additive revision: the contract string stays `tic-feed/2`, every new
 field is optional, and the linter notes a missing one as a warning that never fails a build (the suite's decisions D1 to
-D8, 18 Nov 2026). Revision 2.2 will make each field compulsory once every feed sends it. The new fields are in
+D8, 18 Nov 2026). Revision 2.2 makes a field compulsory once every feed sends it (below). The new fields are in
 [Revision 2.1 fields](#revision-21-fields) below; a worked example with all of them is
 [`tests/fixtures/good-2.1.geojson`](../tests/fixtures/good-2.1.geojson).
+
+**Revision 2.2 (kit 0.6.24, 4 Dec 2026).** By COP's snapshot of 5 Dec 2026 00:21Z, all 14 live feeds send
+`subject_id`, `last_change` and `precision_class` on every item (3,235 items). A feed that states
+`contract_rev: "2.2"` is held to them: each is required on every item, and `kit` and `health` are required in the
+header; their absence is an error. Everything 2.1 holds as an error when stated (the shape of `health`, the tightened
+`data_as_of`) holds at 2.2 too. `event_start`, `signal`, `sea_areas` and `place_basis` stay optional notices: 54 items
+in four feeds have no `event_start`, and an event or notice anomaly may rest on `last_change` instead of `signal`
+(rule 2 below). A feed that states 2.1 or nothing is checked as before, so moving to 2.2 is each program's own step.
 
 ## Feed header (FeatureCollection)
 
@@ -24,7 +32,7 @@ Revision 2.1 adds three header members, each optional (the linter notes their ab
 
 | Member | Meaning |
 |---|---|
-| `contract_rev` | `"2.1"`: the revision the feed meets. A feed that states it is held to the 2.1 shape of `health` and the tightened `data_as_of` as errors; without it those are warnings |
+| `contract_rev` | `"2.1"` or `"2.2"`: the revision the feed meets. A feed that states it is held to the 2.1 shape of `health` and the tightened `data_as_of` as errors; without it those are warnings |
 | `kit` | The vendored kit version, such as `"0.6.0"`, so drift can be seen from outside |
 | `health` | One entry per source lane the program reads, keyed by lane id, written on every run (below) |
 
@@ -75,7 +83,8 @@ moment and is shown in the viewer's zone. Midnight UTC shown as a time reads as 
 
 ## Revision 2.1 fields
 
-All optional at revision 2.1. When a field is present the linter checks its shape and a bad one is an error; when it
+All optional at revision 2.1; at revision 2.2 `subject_id`, `last_change` and `precision_class` are required (see
+above). When a field is present the linter checks its shape and a bad one is an error; when it
 is absent the linter counts it (`rev 2.1: subject_id absent`, once per feed with the number of items) and the build
 passes. The report ends with a coverage line, the count of items carrying each field: COP's migration dashboard.
 
@@ -94,7 +103,7 @@ passes. The report ends with a coverage line, the count of items carrying each f
 
 Rules that come with them:
 
-- **Geometry is the true footprint**, and `precision_class` becomes compulsory at 2.2 (its absence is noted now). An
+- **Geometry is the true footprint**, and `precision_class` is compulsory at 2.2 (its absence is noted under 2.1). An
   area item is drawn as its area; `precision_class: area` on a point is noted.
 - **The grid cell is COP's**, computed at ingest. It is not a contract field.
 - **The gazetteer** is Natural Earth's 291 named marine areas (release v5.1.2), rounded to about 1 km. They do not

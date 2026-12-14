@@ -1903,6 +1903,7 @@ export function confidenceChip(level) {
 /** Two chips for one judgment, never joined into one sentence. */
 export function judgmentChips(item) {
   const chips = [];
+  if (item.kind === "observation") return chips;   // an observation carries no likelihood or confidence
   if (typeof item.probability === "number") {
     const t = termFor(item.probability);
     chips.push({ kind: "likelihood", text: likelihoodLabel(item.probability), step: t.step, tooltip: ukTooltip(item.probability) });
@@ -2183,4 +2184,77 @@ export function tips(items, interestsDoc) {
     }
   }
   return out;
+}
+
+// ---- Chart downloads and embeds (kit 0.6.36) ----
+// A chart's data and its drawing can be saved as the page shows them: CSV for the numbers, SVG for the picture.
+
+// One CSV field. A cell that would open as a formula in a spreadsheet ("=", "+", "-", "@", tab, CR) gets a leading
+// single quote, the usual defence against formula injection.
+function csvField(v) {
+  let s = v === null || v === undefined ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s) && !(typeof v === "number" && Number.isFinite(v))) s = "'" + s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+// rows: an array of arrays (header row first) or of objects with `columns` naming the keys in order.
+export function chartCsv(rows, columns) {
+  const lines = [];
+  if (columns) {
+    lines.push(columns.map(csvField).join(","));
+    for (const r of rows) lines.push(columns.map((c) => csvField(r[c])).join(","));
+  } else {
+    for (const r of rows) lines.push(r.map(csvField).join(","));
+  }
+  return lines.join("\r\n") + "\r\n";
+}
+
+// A standalone SVG file from the markup of a chart's <svg>: adds the namespace and a title, and strips scripts and
+// event-handler attributes so a saved file never carries code.
+export function chartSvg(svgMarkup, title) {
+  let s = String(svgMarkup).trim();
+  if (!/^<svg[\s>]/i.test(s)) throw new Error("chartSvg wants the markup of an <svg> element");
+  s = s.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, "");
+  if (!/^<svg[^>]*\sxmlns\s*=/i.test(s)) s = s.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  if (title) {
+    const esc = String(title).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    s = s.replace(/^(<svg[^>]*>)/i, `$1<title>${esc}</title>`);
+  }
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + s + "\n";
+}
+
+// Browser only: adds "Download SVG" and "Download CSV" buttons after a chart. `svg` is the chart's <svg> element,
+// `rows`/`columns` as for chartCsv, `name` the file stem. Returns the container, or null outside a browser.
+export function addChartDownloads(svg, rows, { columns, name = "chart", title } = {}) {
+  if (typeof document === "undefined" || !svg || !svg.parentNode) return null;
+  const save = (text, type, ext) => {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `${name}.${ext}`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const box = document.createElement("div");
+  box.className = "tic-chart-downloads";
+  for (const [label, fn] of [
+    ["Download SVG", () => save(chartSvg(svg.outerHTML, title), "image/svg+xml", "svg")],
+    ["Download CSV", () => save(chartCsv(rows, columns), "text/csv;charset=utf-8", "csv")],
+  ]) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.addEventListener("click", fn);
+    box.appendChild(b);
+  }
+  svg.parentNode.insertBefore(box, svg.nextSibling);
+  return box;
+}
+
+// The HTML a reader pastes to embed a page: an iframe with a title, lazy loading and no referrer sent. Only https
+// URLs are accepted.
+export function embedSnippet(url, { title, height = 420 } = {}) {
+  const u = new URL(url);
+  if (u.protocol !== "https:") throw new Error("embedSnippet wants an https URL");
+  const attr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const h = Number.isInteger(height) && height > 0 ? height : 420;
+  return `<iframe src="${attr(u.href)}" title="${attr(title || "The Intelligence Company")}" width="100%" height="${h}" ` +
+    `loading="lazy" referrerpolicy="no-referrer" style="border:1px solid #ccc" allowfullscreen></iframe>`;
 }

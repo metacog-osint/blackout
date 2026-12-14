@@ -11,12 +11,14 @@ drawn on one map (COP) and scored (Verdict).
 | `vocab/` | Reference vocabularies: ICD 203 likelihood with UK and Kent crosswalks; the confidence rubric; contract enums; JP 3-04 information aspects, PMESII-PT, ASCOPE, the competition continuum; CISA's 55 National Critical Functions with a published sector and lifeline crosswalk; FEMA's eight lifelines and status colours; response ladders (PAGER, USGS volcano alert levels, GDACS, Copernicus EMS, IFRC, EASA, State Department); Admiralty grades; ICD 203's nine tradecraft standards; actor roles and types, and source owners, for characterising entities and sides without friend-or-foe labels; the suite's shared zone keys (`zones.json`, Watchfloor's) |
 | `schema/` | Feed contract v2 as JSON Schema |
 | `geo/` | Country outlines and label points, US state outlines, and the sea gazetteer (`seas.json`, Natural Earth's named marine areas, public domain) |
-| `python/tic_doctrine/` | Likelihood, confidence, contract checks, the tradecraft linter, register checks, source health, withholding counts, tips between programs, the history log (standard library only) |
+| `python/tic_doctrine/` | Likelihood, confidence, contract checks, the tradecraft linter, register checks, source health, withholding counts, tips between programs, the history log, Atom and JSON feeds (standard library only) |
 | `js/tic-doctrine.js` | The same likelihood, confidence, lifeline, ladder and tip-matching logic for web pages (ES module, no dependencies) |
 | `vocab/programs.json` | The suite registry: every program, its feed, its home layer, and the datasets it owns |
 | `docs/` | The contract, the reader's language key, the confidence rubric, the sources-and-withholding page, the history log format, the significance method for closures and official warnings (draft) |
+| `corrections/` | The suite's corrections log (`tic-correction/1`, append-only); `tools/build_corrections.py` writes it to [`docs/corrections.md`](docs/corrections.md). [`docs/standards.md`](docs/standards.md) is the versioned front page of the analytic standards, and [`docs/oovs-mapping.md`](docs/oovs-mapping.md) maps them to the OWASP OSINT Verification Standard |
+| `cards/` | A method card per live program (`tic-method-card/1`): what it measures, the judgments it makes, its baseline, its known failure modes and what it shows when a source fails. `tools/build_cards.py` writes them, with each program's licence from the registry, to [`docs/method-cards.md`](docs/method-cards.md) |
 | `templates/doctrine/` | A program's registers: requirements, indicators and warning problems, assumptions, function map, sources, method |
-| `tools/` | `sync.py` copies the kit into a program as `doctrine/kit/`; `build_js.py` and `build_schema.py` regenerate from `vocab/` |
+| `tools/` | `sync.py` copies the kit into a program as `doctrine/kit/`; `build_js.py` and `build_schema.py` regenerate from `vocab/`; `lint_live.py` lints every program's live feed with this kit |
 
 **Use in a program**
 
@@ -184,6 +186,102 @@ the changed fields and the content hashes before and after (`docs/history-log.md
 one. `valid_until` and `data_as_of` join `published_at` as fields that change on every run, so `updates` counts
 content edits, not runs. Without the option a program's log is unchanged.
 
+
+**0.6.37 (10 Dec 2026): chart downloads and embeds for web pages.** `js/tic-doctrine.js` adds `chartCsv` (the chart's numbers as CSV, with spreadsheet-formula guarding), `chartSvg` (a standalone SVG file with scripts and handlers stripped), `addChartDownloads` (two buttons after a chart) and `embedSnippet` (an https-only iframe for a page or card). The kit's own code, written to the common pattern of a download button per chart; nothing is copied from another site's chart library.
+
+**0.6.36 (10 Dec 2026): feeds a reader can subscribe to.** `feeds.py` and `tic.py feeds` write Atom 1.0 and
+JSON Feed 1.1 files from a program's tic-feed/2 feed: one pair for every item, one per `--view` (the items whose
+property or id part has one of the listed values) and one per value of each `--by` group (per region, zone or kind),
+with an `index.json` (`tic-feeds/1`) listing every file. One entry per item and status (tier and response_stage,
+plus any `--status-key`), so an item's appearance and each move of its level are entries and an edit is not; nothing
+is kept between runs. Judgments are quoted as the item states them. `feeds.alternate_links()` gives a page's
+`<link rel="alternate">` tags, `feeds.subscribe_html()` a list for a Subscribe section, and `tic.py feeds --check`
+validates a folder of feeds.
+
+**0.6.35 (10 Dec 2026): a mapping to the OWASP OSINT Verification Standard.** `docs/oovs-mapping.md` reads each of
+the ten requirements of OOVS v0.1.0 against the kit: what meets it, and what does not yet (no per-collection purpose
+record, no model record in the feed contract, no second approver before release, among others). It keeps source
+reliability, information credibility, likelihood and confidence apart in one table, as OOVS asks. It is a mapping,
+not an OOVS assessment. The standards move to `tic-standards-1.1`. The page is not copied into programs.
+
+**0.6.34 (9 Dec 2026): the analytic standards, versioned, and a corrections log.** `docs/standards.md`
+(`tic-standards-1.0`) gathers the standards every program works to (tradecraft, language key, confidence rubric,
+event ladder, sources and withholding, feed contract, history log, method cards, corrections) under one version
+number and one change log, with the rule for when the version moves. `corrections/corrections.jsonl`
+(`tic-correction/1`) is an append-only log of what a program published that was wrong and the fix;
+`tools/build_corrections.py` writes `docs/corrections.md` from it, and `--check` and `tests/test_corrections.py` hold
+each line to the format and keep the page in step. Forecast corrections stay in Verdict's ledger. Neither page is
+copied into programs.
+
+**0.6.33 (9 Dec 2026): flown launches are Launch's.** Launch's `owns` adds flown launches (each launch of the last
+7 days at its pad, from GCAT's launch list joined with Launch Library 2), which its feed carries from method
+`launch-1.4` as `launch:flown:*`. Orbit's row keeps the objects cataloged from each launch. Launch's method card says
+the same. Registry text only.
+
+**0.6.32 (9 Dec 2026): a method card per program.** `cards/<program>.json` (`tic-method-card/1`) restates each live
+program's own method page in five parts: what it measures, the judgments it makes, its baseline, its known failure
+modes, and what it shows when a source fails. `tools/build_cards.py` writes `docs/method-cards.md` from the cards
+and the registry (name, family, refresh hours, licence and terms); `--check` and `tests/test_cards.py` keep the page
+in step and hold every live program to a card. The page is about the whole suite, so `sync.py` does not copy it into
+programs.
+
+**0.6.31 (9 Dec 2026): a tradecraft page.** `docs/tradecraft.md` maps each of ICD 203's nine tradecraft standards
+to the contract fields that carry it, what the linter does, counts from the live snapshot and where to look.
+
+**0.6.30 (9 Dec 2026): coast towns, and a check before a lint change ships.** `geo.country_at(lat, lon,
+within_km=5)` gives a point that falls just outside the thinned rings (Kyrenia, Cyprus) its nearest country; without
+`within_km` nothing changes. `tools/sync.py --check` exits 1 for a copy that was edited or lost a file and 3 for a
+whole copy that is only behind the kit repo. `tools/lint_live.py` lints every live feed in `vocab/programs.json` with
+this kit, so a new lint error can be tried on what the programs publish before they sync it.
+
+**0.6.29 (9 Dec 2026): the privacy guard checks pushes.** The reusable workflow checks a push against the commit
+the branch pointed to before it (it passed an empty base and stopped with a git error). With no usable base (empty,
+all zeros, or not in the clone) `guard --base` says so and checks the last commit against its parent, or every file
+when there is no parent. An added line whose text starts `++ ` is now read as a line, not as a file header.
+
+**0.6.28 (7 Dec 2026): privacy guard.** It also reads WSL and URL-encoded paths and Unicode hyphens, and
+`guard --base` checks the commit messages.
+
+**0.6.27 (7 Dec 2026): more lint, and a traceable copy.** New errors: a source that is not an object (it crashed the
+linter), a title that is not text, a boolean `coverage_fraction`, and a user-assigned country code (`ZZ`, `QQ`; XK is
+allowed). New warnings: a `published_at` more than a day ahead, `data_as_of` after the header's `generated_at`, and a
+`sources[].lane` the header's health does not name. A source probe whose newest time is more than a day ahead reads
+"up", not "fresh". `tools/sync.py` refuses uncommitted kit files, records the commit in `KIT.json`, and `--check`
+exits 1 on a lost file or a copy that is behind.
+
+**0.6.26 (7 Dec 2026): link schemes.** An item's `link`, `visual.url` and each `sources[].url` must be an absolute
+http or https address; anything else (`javascript:`, `data:`, a bare path) is a contract error. In COP's snapshot of
+7 Dec 2026 22:04Z every one of these fields on 3,119 items passed.
+
+**0.6.25 (7 Dec 2026): checks that were too loose, and two geography fixes.** `geo` follows ISO 3166-1 rather
+than Natural Earth's de facto lines: Crimea is UA, the Golan Heights SY, all of Western Sahara EH, and Somaliland and
+Northern Cyprus, which had no code, are SO and CY (`tools/build_countries.py`, each moved area named in `part`). A
+line or area that crosses the 180th meridian is read as two copies, one either side (`geo.copies()`,
+`geo.geometry_bboxes()`), so a 2-degree line at Fiji names Fiji instead of a band of countries around the globe, and
+`tips` no longer matches it to every area. The linter now fails a file holding `NaN` or `Infinity` (a browser's
+`JSON.parse` refuses the whole file), an impossible time such as month 13 in any time field or in the header's
+`generated_at`, and a probability or likelihood term on an observation; a confidence on an observation is a warning,
+as is a feed with no items. A probability outside a judgment is still checked against its term, and the JS
+`judgmentChips()` draws no chip for an observation. `likelihood.fields()` rounds before it picks the term, so its
+output always passes the linter. The history log ends nothing on a run whose feed is empty while every open item's
+lane reads well; with some lanes failed, the lanes read well still end their items.
+
+**0.6.24 (4 Dec 2026): contract revision 2.2.** A feed that states `contract_rev: "2.2"` must carry
+`subject_id`, `last_change` and `precision_class` on every item and `kit` and `health` in its header; their absence
+is an error. All 14 live feeds already send the three item fields on every item. Feeds that state 2.1 are checked as
+before. `docs/feed-contract-v2.md` has the revision; `tests/fixtures/good-2.2.geojson` is the worked example.
+
+**0.6.23 (3 Dec 2026): Wake's and Noisefloor's registry rows say what each runs now.** Wake's `owns` names
+vessels (identities, AIS tracks, port calls), port calls at 59 ports, AIS gaps and slow spells near Baltic cables and
+pipelines, sanctions-listed IMO broadcasts and UKMTO incidents, with their terms; IMB stays planned. Noisefloor's
+`owns` adds military aircraft on ADS-B and GNSS interference at sea from AIS, with no ship identities. Registry text
+only.
+
+**0.6.22 (3 Dec 2026): an item's own health check time is no edit.** An item that carries its own `health`
+member (Noisefloor's lanes do) restamps `health.checked_at` on every run, and 0.6.21 logged that as an edit each
+time. `checked_at` inside an item's `health` is now left out of the comparison; any other change to it is still an
+edit, and the line carries the whole `health` as published.
+
 **0.6.21 (3 Dec 2026): a filled `last_change` is no edit.** With `fill`, the stored item carries `last_change` and
 `last_change_at` that the next build does not, and 0.6.20 logged that as an edit on every run. Both are now left out
 of the comparison when the new item does not state them.
@@ -230,7 +328,7 @@ browser module.
 
 **0.6.12 (24 Nov 2026): zone list rebuilt from Watchfloor's catalog at 3ab3a28.** The retired zone `17_Horn_of_Africa` keeps its reason without a name. Text only; keys, countries and map points unchanged.
 
-**Tests:** `python tests/test_kit.py`, `python tests/test_history.py` and `node tests/test_js.mjs`.
+**Tests:** `python tests/test_kit.py`, `python tests/test_history.py`, `python tests/test_cards.py`, `python tests/test_corrections.py` and `node tests/test_js.mjs`.
 
 **Claims.** The methods are aligned with the principles of ICD 203, 206 and 208. Those directives bind US Intelligence
 Community elements only; this is an independent, non-commercial research effort, so it never claims compliance. Only

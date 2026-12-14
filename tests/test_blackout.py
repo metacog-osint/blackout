@@ -1780,7 +1780,7 @@ class TestRevision21(unittest.TestCase):
     def test_header_states_2_1_and_its_health_is_clean_at_2_1(self):
         fc = feed.build_feed(self.snap({"source": "ooni", "error": "HTTPError: HTTP Error 503"},
                                        {"source": "something-new", "error": "boom"}))
-        self.assertEqual(fc["contract_rev"], "2.1")
+        self.assertEqual(fc["contract_rev"], "2.2")
         self.assertRegex(fc["kit"], r"^\d+\.\d+\.\d+$")
         header = {k: v for k, v in fc.items() if k != "features"}
         self.assertEqual([m for _, sev, m in contract.check_header(header) if sev == "error"], [])

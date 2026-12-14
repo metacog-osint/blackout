@@ -1175,7 +1175,8 @@
         "contract_rev": {
           "enum": [
             "2.0",
-            "2.1"
+            "2.1",
+            "2.2"
           ],
           "description": "Additive revisions of tic-feed/2 (18 Nov 2026, D1): the contract string stays tic-feed/2"
         },
