@@ -41,6 +41,23 @@
     <p class="lede">Internet outages measured by IODA and Cloudflare Radar, censorship measured by OONI, BGP hijacks
       and route leaks, power at the Zaporizhzhya nuclear plant and on the US grid, submarine cable corridors, and what
       the big cloud and satellite providers report about themselves.</p>
+    <p class="caveat">These are outside measurements and providers’ own reports; an outage alone does not show a shutdown or who caused it. <a href="https://github.com/metacog-osint/blackout/blob/main/doctrine/method.md" rel="noopener">How Blackout reads them</a>.</p>
+    <details class="terms">
+      <summary>Terms on this page</summary>
+      <dl>
+        <dt>IODA</dt><dd>Internet Outage Detection and Analysis, a Georgia Tech project that measures whether networks are reachable.</dd>
+        <dt>OONI</dt><dd>Open Observatory of Network Interference: volunteers’ devices test whether sites and apps are blocked.</dd>
+        <dt>BGP, hijack, route leak</dt><dd>Border Gateway Protocol is how networks tell each other which addresses they can reach. A hijack announces addresses that belong to someone else; a route leak passes routes on where they should not go.</dd>
+        <dt>RIPE, ARIN, APNIC</dt><dd>Internet address registries for Europe and the Middle East, North America, and the Asia-Pacific.</dd>
+        <dt>GDELT, RSS</dt><dd>GDELT is a public index of world news; RSS is a web feed format.</dd>
+        <dt>EIA-930, ODIN, EAGLE-I</dt><dd>US power data: the Energy Information Administration’s hourly grid report, a shared utility outage feed, and the Department of Energy’s outage monitoring system.</dd>
+        <dt>IAEA, ITU</dt><dd>The International Atomic Energy Agency and the International Telecommunication Union.</dd>
+        <dt>A2, A3, B2</dt><dd>Source grades: the letter is how reliable the source usually is (A best), the number how well the report is confirmed (1 best).</dd>
+        <dt>PIR, BO-EEI, BO-IND, BO-WP</dt><dd>Blackout’s own numbering for its priority questions (PIR), the facts it needs to answer them (EEI), indicator rules (IND) and warning problems (WP).</dd>
+        <dt>CC BY-NC, BY-NC-SA</dt><dd>Creative Commons licences: credit the source, non-commercial use, and (SA) share alike.</dd>
+        <dt>UTC</dt><dd>Coordinated Universal Time.</dd>
+      </dl>
+    </details>
   </div>
   <p class="tic-reading" id="reading" aria-live="polite"></p>
   <p class="as-of muted" id="as-of"></p>
