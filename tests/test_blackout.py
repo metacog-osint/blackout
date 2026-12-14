@@ -1581,6 +1581,50 @@ class DurationTextTests(unittest.TestCase):
         self.assertNotIn("duration_minutes} min", js)
 
 
+class TestUnreadSources(unittest.TestCase):
+    """A source that failed whole reads as not read, never as nothing found. On 13-14 Dec 2026 IODA timed out in 17
+    runs in a row while the page said "No country meets an IODA indicator in this run"."""
+
+    def run_js(self, snap: dict) -> dict:
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        js = (ROOT / "site_src" / "app.js").read_text(encoding="utf-8")
+        code = (js[js.index("function unreadSources("):js.index("function model(")]
+                + js[js.index("function readingGap("):js.index("function renderReading(")]
+                + f"const u = unreadSources({json.dumps(snap)}); console.log(JSON.stringify({{u, gap: readingGap(u)}}));")
+        return json.loads(subprocess.run([node, "-e", code], capture_output=True, text=True, check=True,
+                                         encoding="utf-8").stdout)
+
+    def snap(self, *problems, **extra) -> dict:
+        return {"mode": "live", "radar": {"read": {"annotations": True, "anomalies": True}},
+                "collection": {"problems": list(problems)}, **extra}
+
+    def test_a_failed_ioda_read_is_unknown_not_zero(self):
+        got = self.run_js(self.snap({"source": "ioda", "error": "TimeoutError: The read operation timed out"},
+                                    {"source": "ioda-asn", "error": "SourceSkipped: skipped"}))
+        self.assertEqual(got["u"], {"ioda": True, "iodaNetworks": True, "ooni": False, "radar": False})
+        self.assertIn("unknown, not zero", got["gap"])
+
+    def test_one_missing_country_or_network_is_not_a_failed_source(self):
+        got = self.run_js(self.snap({"source": "ioda", "country": "TN", "datasource": "bgp", "error": "x"},
+                                    {"source": "ioda-asn", "asn": "AS14593", "datasource": "bgp", "error": "x"},
+                                    {"source": "satcom:ioda", "asn": "AS800", "error": "x"}))
+        self.assertFalse(any(got["u"].values()))
+        self.assertEqual(got["gap"], "")
+
+    def test_a_seed_build_claims_no_failed_read(self):
+        self.assertEqual(self.run_js({"mode": "seed"}), {"u": {}, "gap": ""})
+
+    def test_page_words_each_empty_list_by_whether_it_was_read(self):
+        js = (ROOT / "site_src" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('m.unread.ioda ? "IODA could not be read this run, so Blackout can\'t say', js)
+        self.assertIn('m.unread.ioda ? "IODA could not be read this run, so the cable corridors', js)
+        self.assertIn("IODA's country series only", (ROOT / "site_src" / "index.html").read_text(encoding="utf-8"))
+
+
 class TestOutageReading(unittest.TestCase):
     """Today's reading separates drops that met BO-IND-1 from single-source dips (24 Nov 2026)."""
 

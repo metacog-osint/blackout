@@ -91,10 +91,26 @@ function feat(prefix, exact) {
   return f ? f.properties : null;
 }
 
+// Which source reads failed whole in this run, so an empty list is never worded as "nothing found". A problem that names
+// a country or network is one missing record in a source that did answer. Cable corridors are judged from IODA's country
+// outages, so they are unread whenever those are.
+function unreadSources(snap) {
+  if (snap.mode !== "live") return {};
+  const failed = (source) => ((snap.collection && snap.collection.problems) || []).some((p) => p.source === source && !p.country && !p.asn);
+  const radar = (snap.radar && snap.radar.read) || {};
+  return {
+    ioda: failed("ioda"),
+    iodaNetworks: failed("ioda-asn"),
+    ooni: failed("ooni") && !(snap.censorship || []).length,
+    radar: !snap.radar || (radar.annotations === false && radar.anomalies === false),
+  };
+}
+
 function model() {
   const snap = S.snap;
   const r = snap.radar || {};
   return {
+    unread: unreadSources(snap),
     outages: (snap.outages || []).filter(published).sort((a, b) => b.drop_pct - a.drop_pct),
     ooni: (snap.censorship || []).filter(ooniHit).sort((a, b) => b.anomaly_rate - a.anomaly_rate),
     ooniBelow: (snap.censorship || []).filter((c) => !ooniHit(c)).sort((a, b) => b.anomaly_rate - a.anomaly_rate),
@@ -727,35 +743,36 @@ function renderTiles(m) {
   const routingN = laneFeats("routing").length;
   const tile = (href, k, v, note, hot) => ({ href, k, v, note, hot });
   const all = [
-    tile("#outages", "Outages (IODA)", m.outages.length, m.outages.length ? `${ind1} at BO-IND-1, ${m.outages.length - ind1} single-source` : "none at an indicator", ind1 > 0),
-    tile(judged ? "#" + firstJudgmentKey() : "#method", "Judgments", judged, "cable-corridor outages", judged > 0),
-    tile("#censorship", "Censorship (OONI)", m.ooni.length, "countries at or above 15%"),
-    tile("#radar", "Cloudflare Radar", m.annotations.length + m.anomalies.length, `${m.annotations.length} outages, ${m.anomalies.length} anomalies`),
+    tile("#outages", "Outages (IODA)", m.outages.length, m.unread.ioda ? "not read" : m.outages.length ? `${ind1} at BO-IND-1, ${m.outages.length - ind1} single-source` : "none at an indicator", ind1 > 0),
+    tile(judged ? "#" + firstJudgmentKey() : "#method", "Judgments", judged, m.unread.ioda && !judged ? "not read" : "cable-corridor outages", judged > 0),
+    tile("#censorship", "Censorship (OONI)", m.ooni.length, m.unread.ooni ? "not read" : "countries at or above 15%"),
+    tile("#radar", "Cloudflare Radar", m.annotations.length + m.anomalies.length, m.unread.radar ? "not read" : `${m.annotations.length} outages, ${m.anomalies.length} anomalies`),
     tile("#power", "Power", powerN, powerNote(m), powerHot),
     tile("#routing", "Routing (BGP)", routingN, m.bgp ? `${fmt(m.bgp.counts.hijacks)} hijacks, ${fmt(m.bgp.counts.leaks)} leaks in 72 h; widely seen listed` : "not read", false),
-    tile("#cables", "Cable corridor alerts", m.alerts.length, `of ${m.corridors.length} corridors watched`, m.alerts.length > 0),
+    tile("#cables", "Cable corridor alerts", m.alerts.length, m.unread.ioda ? "not read" : `of ${m.corridors.length} corridors watched`, m.alerts.length > 0),
     tile("#providers", "Provider incidents", m.incidents.length, m.quietIncidents.length
       ? `open on their own status pages; ${m.quietIncidents.length} more with no update in ${QUIET_DAYS}+ days`
       : "open on their own status pages"),
-    tile("#providers", "Provider networks dropping", drops, `of ${m.watchlist.length} watched on IODA`, drops > 0),
+    tile("#providers", "Provider networks dropping", drops, m.unread.iodaNetworks ? "not read" : `of ${m.watchlist.length} watched on IODA`, drops > 0),
     tile("#providers/faa", "FAA ground stops", m.faaStops.filter(faaHot).length, m.faa ? "US flights stopped: every airport, an airline or a system outage (24 h)" : "not read",
       m.faaStops.some((e) => faaHot(e) && e.in_effect)),
     tile("#providers/public", "Reported outages", m.publicSurges.length, m.bluesky || m.gdelt ? "US services the public or the press report down (Bluesky, news)" : "not read",
       m.publicSurges.some((x) => x.b && x.g))];
-  // A tile with something in it stays a tile; the zeros fold into one "Quiet now" line, and a lane that wasn't read
-  // says so there rather than reading as quiet.
+  // A tile with something in it stays a tile; the zeros fold into one "Quiet now" line. A lane that wasn't read is
+  // never called quiet: it is named after that, as not read.
   const busy = all.filter((t) => t.v > 0 || t.hot);
-  const quiet = all.filter((t) => !(t.v > 0 || t.hot));
+  const rest = all.filter((t) => !(t.v > 0 || t.hot));
+  const quiet = rest.filter((t) => t.note !== "not read");
+  const notRead = rest.filter((t) => t.note === "not read");
+  const links = (list) => joinNodes(list.map((t) => h("a", { href: t.href }, t.k)), ", ");
   $("tiles").replaceChildren(...busy.map((t) => h("a", { class: "tile" + (t.hot ? " hot" : ""), href: t.href },
     h("span", { class: "k" }, t.k), h("span", { class: "v" }, String(t.v)), t.note ? h("span", { class: "n" }, t.note) : null)));
   $("tiles").hidden = !busy.length;
   const q = $("quiet");
   q.replaceChildren();
-  if (quiet.length) {
-    q.append(h("strong", {}, "Quiet now: "), ...joinNodes(quiet.map((t) => h("a", { href: t.href }, t.note === "not read" ? `${t.k} (not read)` : t.k)), ", "),
-      ". Nothing at these in this run.");
-  }
-  q.hidden = !quiet.length;
+  if (quiet.length) q.append(h("strong", {}, "Quiet now: "), ...links(quiet), ". Nothing at these in this run. ");
+  if (notRead.length) q.append(h("strong", {}, "Not read: "), ...links(notRead), ". Blackout could not check these in this run.");
+  q.hidden = !rest.length;
   renderReading(m, judged);
 }
 
@@ -772,6 +789,14 @@ function outageReading(total, ind1) {
   return rest ? [...head, " and ", ...dips(rest), ", measured by IODA"] : [...head, ", measured by IODA"];
 }
 
+// The sentence that follows the reading when a source it draws on was not read: a count left out is unknown, not zero.
+function readingGap(unread) {
+  const said = [];
+  if (unread.ioda) said.push("IODA could not be read, so country outages and cable corridors are unknown, not zero.");
+  if (unread.ooni) said.push("OONI could not be read, so censorship is unknown, not zero.");
+  return said.length ? " " + said.join(" ") : "";
+}
+
 function renderReading(m, judged) {
   const n = (v, one, many) => (v ? [h("b", {}, fmt(v)), ` ${v === 1 ? one : many}`] : null);
   const ioda = outageReading(m.outages.length, m.outages.filter((o) => o.indicator_id === "BO-IND-1").length);
@@ -784,8 +809,10 @@ function renderReading(m, judged) {
   ].filter(Boolean);
   const body = [];
   parts.forEach((p, i) => { if (i) body.push(i === parts.length - 1 ? (parts.length > 2 ? ", and " : " and ") : ", "); body.push(...p); });
+  const gap = readingGap(m.unread);
   $("reading").replaceChildren(h("span", { class: "tic-reading-k" }, "Today\u2019s reading"),
-    ...(parts.length ? [...body, " in this run."] : ["No outages, censorship readings, cable alerts or provider incidents in this run."]));
+    ...(parts.length ? [...body, " in this run."] : [gap ? "Nothing to report from the sources that were read in this run." : "No outages, censorship readings, cable alerts or provider incidents in this run."]),
+    gap);
 }
 
 function powerNote(m) {
@@ -847,7 +874,7 @@ function renderNow(m) {
     add("#radar", "Cloudflare Radar", `${m.anomalies.length} verified traffic anomal${m.anomalies.length === 1 ? "y" : "ies"}`,
       Object.entries(where).map(([k, n]) => (n > 1 ? `${k} (${n})` : k)).join(", "));
   }
-  $("now").replaceChildren(...(items.length ? items : [h("li", { class: "empty" }, "Nothing meets an indicator in this run. ", NEXT_RUN, ".")]));
+  $("now").replaceChildren(...(items.length ? items : [h("li", { class: "empty" }, "Nothing meets an indicator in this run.", readingGap(m.unread), " ", NEXT_RUN, ".")]));
 }
 
 function renderOutages(m) {
@@ -857,6 +884,7 @@ function renderOutages(m) {
   note.hidden = !tel;
   note.textContent = tel ? `${tel.title}. This reads as a change at the telescope's side (BO-H-1C), so the feed lists it once; each country's reading is below.` : "";
   $("outage-list").replaceChildren(...(m.outages.length ? m.outages.map(outageRow) : [emptyNote(
+    m.unread.ioda ? "IODA could not be read this run, so Blackout can't say which countries have an outage. Cloudflare Radar and NetBlocks, below, are read separately. " :
     "No country meets an IODA indicator in this run. A country appears here when IODA lists an outage event and its BGP or active-probing signal is down 25% or more for 30 minutes or longer (BO-IND-1), or when one signal drops while BGP holds (BO-IND-4). ",
     NEXT_RUN, ".")]));
   const rows = [...m.annotations.map(radarAnnotationRow), ...m.anomalies.map(radarAnomalyRow)];
@@ -985,6 +1013,7 @@ function renderContext(m) {
 
 function renderCables(m) {
   $("corridors").replaceChildren(...(m.alerts.length ? m.alerts.map(corridorAlertRow) : [emptyNote(
+    m.unread.ioda ? "IODA could not be read this run, so the cable corridors could not be checked. " :
     `No corridor alert in this run across the ${m.corridors.length} corridors watched. One appears when two or more countries served by the same corridor drop 20% or more within 2 hours of each other (BO-IND-2), or when a drop meets a suite tip within 50 km of a corridor point (BO-IND-5). `,
     NEXT_RUN, ".")]));
   const alertBy = Object.fromEntries(m.alerts.map((a) => [a.corridor_id, a]));
