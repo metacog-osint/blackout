@@ -38,9 +38,12 @@
 
   <div class="intro">
     <h1>Where the lights go out and the internet goes dark.</h1>
-    <p class="lede">Internet outages measured by IODA and Cloudflare Radar, censorship measured by OONI, BGP hijacks
-      and route leaks, power at the Zaporizhzhya nuclear plant and on the US grid, submarine cable corridors, and what
-      the big cloud and satellite providers report about themselves.</p>
+    <p class="lede">Internet outages measured by <a href="https://theintelligence.company/glossary/#ioda" title="IODA: Internet Outage Detection and Analysis (Georgia Tech)">IODA</a>
+      and Cloudflare Radar, websites blocked as tested by <a href="https://theintelligence.company/glossary/#ooni" title="OONI: Open Observatory of Network Interference">OONI</a>,
+      internet routes taken over or leaked (<a href="https://theintelligence.company/glossary/#bgp" title="BGP: Border Gateway Protocol, how networks tell each other which addresses they carry">BGP</a>
+      hijacks and <a href="https://theintelligence.company/glossary/#route-leak">route leaks</a>), power at the Zaporizhzhya nuclear plant and on the US grid,
+      submarine cable corridors, and what the big cloud and satellite providers report about themselves. Each item
+      says how far it is checked: measured, reported by its source, or Blackout's judgment.</p>
   </div>
   <p class="tic-reading" id="reading" aria-live="polite"></p>
   <p class="as-of muted" id="as-of"></p>
@@ -71,13 +74,13 @@
         <summary>Layers</summary>
         <fieldset class="layers" id="map-layers">
           <legend class="sr-only">Show on the map</legend>
-          <label><input type="checkbox" data-layer="outages" checked><span class="sw sw-outage" aria-hidden="true"></span>IODA outages</label>
-          <label><input type="checkbox" data-layer="ooni" checked><span class="sw sw-ooni" aria-hidden="true"></span>OONI &ge;15%</label>
-          <label><input type="checkbox" data-layer="radar" checked><span class="sw sw-radar" aria-hidden="true"></span>Cloudflare Radar</label>
+          <label><input type="checkbox" data-layer="outages" checked><span class="sw sw-outage" aria-hidden="true"></span>Outages (IODA)</label>
+          <label><input type="checkbox" data-layer="ooni" checked><span class="sw sw-ooni" aria-hidden="true"></span><span title="OONI: 15% or more of its tests blocked or unusual">Censorship 15%+ (OONI)</span></label>
+          <label><input type="checkbox" data-layer="radar" checked><span class="sw sw-radar" aria-hidden="true"></span>Cloudflare reports (Radar)</label>
           <label><input type="checkbox" data-layer="power" checked><span class="sw sw-power" aria-hidden="true"></span>Power</label>
-          <label><input type="checkbox" data-layer="routing" checked><span class="sw sw-routing" aria-hidden="true"></span>Routing (BGP)</label>
+          <label><input type="checkbox" data-layer="routing" checked><span class="sw sw-routing" aria-hidden="true"></span>Route hijacks and leaks (BGP)</label>
           <label><input type="checkbox" data-layer="corridors" checked><span class="sw sw-corr" aria-hidden="true"></span>Cable corridors (schematic)</label>
-          <label><input type="checkbox" data-layer="tips" checked><span class="sw sw-tip" aria-hidden="true"></span>Suite tips</label>
+          <label><input type="checkbox" data-layer="tips" checked><span class="sw sw-tip" aria-hidden="true"></span><span title="Suite tips">Tips from other TIC sites</span></label>
         </fieldset>
         </details>
       </div>
@@ -89,8 +92,8 @@
         <p class="muted">Select a country, dot or corridor for its details. Everything on the map is also listed in its tab.</p>
         <details class="how"><summary>How to read the map</summary>
         <p>Shaded: a country with an IODA outage.
-        Dashed outline: OONI at or above 15%. Blue dots: Cloudflare Radar items. Yellow dots: power (the
-        Zaporizhzhya NPP, a US balancing authority under forecast at a point Blackout placed in its area, a US state
+        Dashed outline: OONI's censorship tests at or above 15% blocked or unusual. Blue dots: Cloudflare Radar items.
+        Yellow dots: power (the Zaporizhzhya nuclear plant, a US grid operator's area (balancing authority) under forecast at a point Blackout placed in its area, a US state
         over 50,000 meters out, a city darker at night); small yellow dots: US counties with meters out at ODIN's
         reporting utilities, larger for more. Dark dots: widely seen BGP hijacks and route leaks, at the country of
         the networks involved. Gold lines: cable corridors drawn schematically, each landing station joined to the
@@ -112,10 +115,10 @@
   <section class="panel" role="tabpanel" id="panel-outages" aria-labelledby="tab-outages" tabindex="0" hidden>
     <section class="card" aria-labelledby="out-h">
       <h2 id="out-h" class="card-h">Outages measured by IODA</h2>
-      <p class="one">Countries where an IODA signal fell 25% or more for at least 30 minutes; a dip in probing or darknet alone while BGP held is marked single-source.</p>
+      <p class="one">Countries where an IODA signal fell 25% or more for at least 30 minutes. IODA watches three signals: routes announced (<a href="https://theintelligence.company/glossary/#bgp">BGP</a>), replies to pings (active probing) and stray traffic to unused addresses (darknet). A dip in probing or darknet alone while BGP held is marked a single-signal dip.</p>
       <details class="how"><summary>How this is measured</summary>
-        <p>Median during the event against the median of the same hours of the 7 days before it, per IODA signal
-          (BGP, active probing, darknet). A signal whose baseline median is under 20 (too few counts to measure a drop
+        <p>Median during the event against the median of the same hours of the 7 days before it (the
+          <a href="https://theintelligence.company/glossary/#baseline">baseline</a>), per IODA signal (BGP, active probing, darknet). A signal whose baseline median is under 20 (too few counts to measure a drop
           on) is left out and named. <code>BO-IND-1</code>: BGP or active probing &ge;25% for &ge;30 min.
           <code>BO-IND-4</code>: one signal drops while BGP holds, listed as a single-signal dip. For each
           <code>BO-IND-1</code> outage Blackout reads OONI in that country for the outage's own hours, against the same
@@ -131,7 +134,7 @@
     </section>
 
     <section class="card" id="radar-card" aria-labelledby="radar-h">
-      <h2 id="radar-h" class="card-h">Cloudflare Radar</h2>
+      <h2 id="radar-h" class="card-h">Outages Cloudflare reports (Radar)</h2>
       <p class="one">Outages Cloudflare's analysts list, with the cause Cloudflare states, and traffic anomalies Cloudflare verified. Reported by Cloudflare, never assessed here.</p>
       <details class="how"><summary>How this is measured</summary>
         <p>Outages Cloudflare's analysts list in the Radar Outage Center, with the cause and type Cloudflare states
@@ -161,7 +164,7 @@
   <section class="panel" role="tabpanel" id="panel-censorship" aria-labelledby="tab-censorship" tabindex="0" hidden>
     <section class="card" aria-labelledby="ooni-h">
       <h2 id="ooni-h" class="card-h">Censorship measured by OONI</h2>
-      <p class="one">Countries where 15% or more of OONI's measurements show confirmed blocking or anomalies.</p>
+      <p class="one">Countries where 15% or more of <a href="https://theintelligence.company/glossary/#ooni" title="OONI: Open Observatory of Network Interference">OONI</a>'s tests (volunteers' phones and computers checking whether sites and apps load) show confirmed blocking or unusual results (anomalies).</p>
       <details class="how"><summary>How this is measured</summary>
         <p>Confirmed blocking + anomaly share of all OONI measurements over 7 days, all tests together
           (<code>BO-IND-3</code>: &ge;15% over &ge;50 measurements). A fixed threshold, not a change from baseline:
@@ -205,8 +208,8 @@
     </section>
 
     <section class="card" aria-labelledby="eia-h">
-      <h2 id="eia-h" class="card-h">US grid: demand against forecast (EIA-930)</h2>
-      <p class="one">US balancing authorities serving far less than their own day-ahead forecast implies, for 3 hours or more.</p>
+      <h2 id="eia-h" class="card-h" title="Demand against forecast (EIA-930)">US grid: power use far below forecast (EIA-930)</h2>
+      <p class="one">US grid operators (<span title="Balancing authority: the operator that keeps supply and demand matched in one area of the grid">balancing authorities</span>) using far less power than their own forecast from the day before implies, for 3 hours or more.</p>
       <details class="how"><summary>How this is measured</summary>
         <p>Each US balancing authority reports to the Energy Information Administration its demand every hour and
           its forecast for each hour a day ahead (form EIA-930). When a storm or strikes take customers off, their
@@ -276,10 +279,11 @@
   <section class="panel" role="tabpanel" id="panel-routing" aria-labelledby="tab-routing" tabindex="0" hidden>
     <section class="card" aria-labelledby="bgp-h">
       <h2 id="bgp-h" class="card-h">Route hijacks and leaks (Cloudflare Radar)</h2>
-      <p class="one">BGP origin hijacks and route leaks Cloudflare's detection saw widely in the last 3 days.</p>
+      <p class="one">Internet addresses claimed by the wrong network (origin hijacks) and routes passed on where they should not go (<a href="https://theintelligence.company/glossary/#route-leak">route leaks</a>), as Cloudflare's detection saw them widely in the last 3 days. Networks announce routes to each other with <a href="https://theintelligence.company/glossary/#bgp" title="BGP: Border Gateway Protocol">BGP</a>.</p>
       <details class="how"><summary>How this is measured</summary>
         <p>Cloudflare Radar's hijack detection (confidence 8 and above, Cloudflare's high band) and route-leak
-          detection, every page of both. <code>BO-IND-11</code>: a hijack seen by 25 or more route-collector peers.
+          detection, every page of both. <code>BO-IND-11</code>: a hijack seen by 25 or more route-collector peers (networks
+          that share their routing view with public collectors).
           <code>BO-IND-12</code>: a leak of 100 or more prefixes seen by 25 or more peers, one item per leaking
           network. Everything else is counted by country below. Routing data alone doesn't tell a deliberate hijack
           (<code>BO-H-4A</code>) from an operator error (<code>BO-H-4B</code>) or a legitimate change the detector
@@ -300,7 +304,7 @@
   <section class="panel" role="tabpanel" id="panel-cables" aria-labelledby="tab-cables" tabindex="0" hidden>
     <section class="card" aria-labelledby="corr-h">
       <h2 id="corr-h" class="card-h">Cable corridor alerts</h2>
-      <p class="one">Countries served by the same submarine cable corridor dropping together, or a drop near a suite tip.</p>
+      <p class="one">Countries served by the same submarine cable corridor dropping together, or a drop near a tip from another TIC site (an earthquake, say).</p>
       <details class="how"><summary>How this is measured</summary>
         <p>Warning problem <code>BO-WP-2</code>: triggered when &ge;2 countries sharing a submarine corridor drop
           &ge;20% within 2 hours of each other (<code>BO-IND-2</code>), or when a drop co-occurs with a
@@ -311,7 +315,7 @@
     </section>
 
     <section class="card" aria-labelledby="reg-h">
-      <h2 id="reg-h" class="card-h">Corridor register</h2>
+      <h2 id="reg-h" class="card-h" title="Corridor register">Cable corridors watched</h2>
       <p class="one">The five corridors Blackout watches, with their cables and landing stations.</p>
       <details class="how"><summary>How this is compiled</summary>
         <p>Hand-compiled and checked against TeleGeography's public
@@ -323,8 +327,8 @@
     </section>
 
     <section class="card" aria-labelledby="tips-h">
-      <h2 id="tips-h" class="card-h">Suite tips</h2>
-      <p class="one">Earthquakes and volcanoes from Elements, AIS loitering from Wake, and attacks on telecom carriers from Vigil.</p>
+      <h2 id="tips-h" class="card-h" title="Suite tips">Tips from other TIC sites</h2>
+      <p class="one">Earthquakes and volcanoes from Elements, ships lingering over a cable (loitering in <a href="https://theintelligence.company/glossary/#ais" title="AIS: Automatic Identification System, ships' position broadcasts">AIS</a> data) from Wake, and attacks on telecom carriers from Vigil. Each keeps its own site's label: Blackout does not check it.</p>
       <details class="how"><summary>How this is measured</summary>
         <p>Interests <code>BO-INT-1</code> (earthquakes, volcanoes), <code>BO-INT-2</code> (AIS loitering or anchor
           drag; Wake is not live yet) and <code>BO-INT-3</code> (attacks on telecom carriers). A tip counts toward a
@@ -401,14 +405,14 @@
     </section>
 
     <section class="card" aria-labelledby="asn-h">
-      <h2 id="asn-h" class="card-h">Watched networks on IODA</h2>
+      <h2 id="asn-h" class="card-h" title="Watched networks on IODA">Providers' own networks, measured by IODA</h2>
       <p class="one">Starlink, Amazon, Microsoft and Google's own networks, against the 7 days before.</p>
       <div id="asn-watch" class="rows" data-tic-fold></div>
     </section>
 
     <section class="card" aria-labelledby="feeds-h">
-      <h2 id="feeds-h" class="card-h">Status feeds read</h2>
-      <p class="one">Each provider's own status feed, whether it was read this run, and how many incidents it lists as open.</p>
+      <h2 id="feeds-h" class="card-h" title="Status feeds read">Provider status pages read</h2>
+      <p class="one">Each provider's own status feed, whether it was read this run, and how many incidents it lists as open. The grade is how far Blackout trusts the feed as a source (<a href="https://theintelligence.company/glossary/#source-grade">source grade</a>).</p>
       <div id="provider-feeds" class="feeds"></div>
     </section>
   </section>
@@ -452,7 +456,7 @@
     </section>
 
     <section class="card" aria-labelledby="sat-reg-h">
-      <h2 id="sat-reg-h" class="card-h">Satellite networks register</h2>
+      <h2 id="sat-reg-h" class="card-h" title="Satellite networks register">Every satellite network found</h2>
       <p class="one">Every network found for a satellite operator, and the lookalikes that share a name, with what each one is. Nothing is left out: filter by class or search by name or number.</p>
       <div class="sat-filters" role="search">
         <label class="sat-q">Search <input type="search" id="sat-q" placeholder="Starlink, Viasat, 14593" autocomplete="off"></label>
@@ -508,7 +512,7 @@
     <section class="card" aria-labelledby="trend-left-h">
       <h2 id="trend-left-h" class="card-h">Left out of the counts</h2>
       <details class="how"><summary id="trend-standing-sum">Standing flags</summary><div id="trend-standing"></div></details>
-      <details class="how"><summary id="trend-bursts-sum">IODA collection bursts left out</summary><div id="trend-bursts"></div></details>
+      <details class="how"><summary id="trend-bursts-sum" title="IODA collection bursts">IODA's own measuring glitches left out</summary><div id="trend-bursts"></div></details>
       <details class="how"><summary>How the series is built</summary><div id="trend-notes"></div></details>
     </section>
   </section>
@@ -516,15 +520,21 @@
   <!-- Method -->
   <section class="panel" role="tabpanel" id="panel-method" aria-labelledby="tab-method" tabindex="0" hidden>
     <section class="card" aria-labelledby="m-how-h">
-      <h2 id="m-how-h" class="card-h">How Blackout judges</h2>
-      <p>Most items are measurements or reports, with no probability. Blackout makes one kind of judgment, with a
-        probability, its ICD 203 likelihood term and a separate confidence: a <strong>cable-corridor outage</strong>,
+      <h2 id="m-how-h" class="card-h" title="How Blackout judges">How sure Blackout is, and why</h2>
+      <p>Most items are <a href="https://theintelligence.company/glossary/#measurement">measurements</a> or <a href="https://theintelligence.company/glossary/#report">reports</a>, with no probability,
+        and each is labelled so: <strong>Measured</strong> (Blackout's own reading of a source's data),
+        <strong>Reported by</strong> the source (its own words, not checked here), <strong>Official record</strong>
+        (a government agency's own notice), or <strong>Unconfirmed</strong> (public posts and headlines). Blackout makes
+        one kind of <a href="https://theintelligence.company/glossary/#judgment">judgment</a>, with a probability, a standard
+        <a href="https://theintelligence.company/glossary/#likelihood" title="ICD 203: the US intelligence community's standard words for likelihood">likelihood word</a>
+        and a separate <a href="https://theintelligence.company/glossary/#confidence">confidence</a>: a <strong>cable-corridor outage</strong>,
         when drops coincide along a submarine cable corridor (<code>BO-H-2A</code>). A country outage is a
         measurement: it supports a shutdown (<code>BO-H-1A</code>) when OONI blocking rose in that country in the
         outage's own hours, and carries no probability until Verdict has scored that rule. An IODA drop alone fits a
         power or physical fault (<code>BO-H-1B</code>) as well as a shutdown. Provider items are the providers' own reports; Blackout never assesses
         their cause. Each item's doctrine detail (confidence, likelihood, competing hypotheses and how to tell them
-        apart, National Critical Functions and sources) opens on the item itself.</p>
+        apart, National Critical Functions and sources) opens on the item itself. Times are in
+        <a href="https://theintelligence.company/glossary/#utc">UTC</a>.</p>
       <p>Collected about every 4 hours. A source that fails publishes nothing and is named in an
         "Incomplete collection" notice; nothing is filled in from another source. Times are stored in UTC and shown
         in your time zone (change it with the Time button).</p>
@@ -572,7 +582,7 @@
     </section>
 
     <section class="card" aria-labelledby="m-ind-h">
-      <h2 id="m-ind-h" class="card-h">Indicators</h2>
+      <h2 id="m-ind-h" class="card-h" title="Indicators">What makes an item (indicators)</h2>
       <div id="method-indicators" class="defs"></div>
     </section>
 
@@ -635,7 +645,8 @@
   <nav class="tic-data" aria-label="Data and downloads"><span class="tic-data-k">Data and downloads</span>
     <a href="data/feed.geojson">Feed (GeoJSON)</a>
     <a href="data/snapshot.json">Snapshot (JSON)</a>
-    <a href="https://github.com/metacog-osint/blackout">Source code</a></nav>
+    <a href="https://github.com/metacog-osint/blackout">Source code</a>
+    <a href="https://theintelligence.company/glossary/">Plain-language glossary</a></nav>
 </footer>
 </body>
 </html>
