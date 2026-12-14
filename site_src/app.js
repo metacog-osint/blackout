@@ -1,5 +1,5 @@
 // Blackout page: reads data/snapshot.json, data/feed.geojson (tic-feed/2) and data/method.json, and draws ten tabs;
-// data/trends.json is read when the Trends tab is first shown.
+// data/trends.json is read when the Trends tab is first shown, data/satcom-noisefloor.json once the Satellite tab is drawn.
 // Rules kept here: feed text is always inserted as text (no HTML strings); no inline styles (CSP); measurements are
 // never called judgments, and provider and Cloudflare items are labelled as their own reports; times go through
 // tic-time.js. The map (MapLibre, map.js) loads only when the Overview is first shown.
@@ -1105,6 +1105,37 @@ function renderSatNow(sat) {
       : emptyNote("No satellite network had a measurable series this run."));
   return rows.length;
 }
+// What Noisefloor measured in Starlink's countries (data/satcom-noisefloor.json, blackout/noisefloor_context.py):
+// context on this page only, never in the feed and never a cause. The card stays hidden when the file is not there.
+let nfLoading = null;
+function loadNoisefloor() {
+  nfLoading = nfLoading || getJSON("data/satcom-noisefloor.json", true).then((doc) => {
+    if (doc && doc.format === "blackout-satcom-noisefloor/1") renderSatNoisefloor(doc);
+  });
+  return nfLoading;
+}
+function nfReading(c) {
+  const on = [day(c.day), c.drop_day ? " (the day the drop began)" : ""];
+  const cover = `${Math.round(c.covered_pct)}% of the country covered`;
+  if (c.state === "measured") return [ext(c.link, plural(c.events, "event")), " also measured on ", on, c.border_only ? ", only in areas mostly outside the country" : ""];
+  if (c.state === "nothing") return [ext(c.link, "None measured"), " on ", on, `, ${cover}`];
+  if (c.state === "no_reading") return [ext(c.link, "No reading"), " on ", on, `: too few aircraft to measure, ${cover}`];
+  if (c.state === "pending") return ["Noisefloor has not published ", on, " yet"];
+  return ["Noisefloor's files for ", on, " could not be read"];
+}
+function renderSatNoisefloor(doc) {
+  const rows = satNowRows(S.snap.satcom).filter(({ r, cc }) => r.asn === doc.asn && cc && doc.countries[cc]).map(({ cc, m, share }) => {
+    const c = doc.countries[cc];
+    const d = c.days;
+    return tr([`nf-${cc}`], "satcom", [(share && share.name) || countryName(cc), h("strong", {}, satPct(m)), h("span", {}, nfReading(c)),
+      [`measured on ${d.measured}${d.measured && c.border_days === d.measured ? " (mostly outside the country each time)" : ""}`, d.nothing ? `none on ${d.nothing}` : null, d.no_reading ? `no reading on ${d.no_reading}` : null].filter(Boolean).join(", ")]);
+  });
+  $("sat-nf").replaceChildren(rows.length
+    ? table("GPS interference in Starlink's countries", ["Country", "Starlink now, % of normal", "GPS interference (Noisefloor)", `Last ${doc.days_read} days`], rows)
+    : emptyNote("Noisefloor could not be read this run. ", NEXT_RUN, "."));
+  $("sat-nf-card").hidden = false;
+  if (T) T.renderAll($("sat-nf-card"));
+}
 function renderSatRegister(sat) {
   const traffic = satTraffic(sat);
   const q = satState.q.trim().toLowerCase().replace(/^as/, "");
@@ -1135,6 +1166,7 @@ function renderSatcom() {
   }
   if (!satState.classes) satState.classes = new Set(sat.classes);
   renderSatNow(sat);  // no count on the tab: these are levels, not items
+  if (S.snap.mode === "live") loadNoisefloor();
   $("sat-classes").replaceChildren(...sat.classes.map((c) => h("label", { class: "sat-class" },
     h("input", { type: "checkbox", value: c, checked: satState.classes.has(c), onchange: (e) => {
       if (e.target.checked) satState.classes.add(c); else satState.classes.delete(c);
