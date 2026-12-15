@@ -82,7 +82,7 @@
         </details>
       </div>
       <div class="map-stage">
-        <div id="map" class="map" role="region" aria-label="Map of current outages, censorship measurements, Cloudflare Radar items, power and routing items, and cable corridors"></div>
+        <div id="map" data-sitecheck=".maplibregl-map" class="map" role="region" aria-label="Map of current outages, censorship measurements, Cloudflare Radar items, power and routing items, and cable corridors"></div>
         <aside id="map-detail" class="map-detail" aria-labelledby="map-detail-h" hidden></aside>
       </div>
       <div class="map-note small">
@@ -125,8 +125,10 @@
           showed, including when it was not read.
           IODA's own event score is a magnitude, never a percentage. A signal that can't be read is shown as not
           measured; nothing is filled in from another signal.</p>
+        <p>Blackout reads IODA's country series only. An outage confined to one region, city or network moves a country's
+          total too little to reach the line, so it can be missing here: no outage listed means none seen at country
+          level. NetBlocks and Cloudflare Radar, below, sometimes report those smaller outages.</p>
       </details>
-      <p id="outage-note" class="line muted" hidden></p>
       <div id="outage-list" class="rows" data-tic-fold></div>
     </section>
 
@@ -451,6 +453,16 @@
       <div id="sat-now"></div>
     </section>
 
+    <section class="card" id="sat-nf-card" aria-labelledby="sat-nf-h" hidden>
+      <h2 id="sat-nf-h" class="card-h">GPS interference in Starlink's countries</h2>
+      <p class="one">What <a href="https://noisefloor.theintelligence.company">Noisefloor</a> measured in each country
+        above, by UTC day, and how often. It is shown for context and says nothing about why traffic changed.</p>
+      <div id="sat-nf"></div>
+      <p class="small muted">"No reading" means too few aircraft to measure, not that there was no interference. How it
+        is counted: <a href="#method">Method</a>. Contains data derived from <a href="https://www.adsb.lol/">adsb.lol</a>
+        (<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>), processed by Noisefloor.</p>
+    </section>
+
     <section class="card" aria-labelledby="sat-reg-h">
       <h2 id="sat-reg-h" class="card-h">Satellite networks register</h2>
       <p class="one">Every network found for a satellite operator, and the lookalikes that share a name, with what each one is. Nothing is left out: filter by class or search by name or number.</p>
@@ -554,6 +566,21 @@
       <p><strong>Whole-country line.</strong> When a country series is flagged, all of that country's traffic over the
         same hours is read. If it is under 85% of normal, the item says so with the figure. That says the drop is not
         specific to the satellite network. It names no cause and never removes the item.</p>
+      <p><strong>GPS interference beside Starlink's countries.</strong> The Satellite tab shows what
+        <a href="https://noisefloor.theintelligence.company">Noisefloor</a>, which measures GPS interference from
+        aircraft position reports, found in each country where Starlink's traffic is measured. A country has GPS
+        interference on a UTC day when one of that day's events graded major or notable has an area, about 300 km
+        across, that reaches into it. With no event, the row says none was measured only when aircraft coverage reached
+        half of the country or more; below that it says there is no reading, which is never the same as no
+        interference. Each row also says on how many of the last 30 days there was interference: where that is most
+        days, it says nothing about a drop. Days are matched, not hours, because Noisefloor publishes by UTC day, about
+        a day and a half late: the newest day is shown, or the day a flagged drop began. Spoofing and space weather are
+        not counted.</p>
+      <p>This is not evidence of a cause and is not an input to anything Blackout judges. It is on this page only: it is
+        not in the feed, changes no item, and its absence means nothing. In February 2026 Starlink traffic in Ukraine
+        fell the day after a deadline to register terminals; Noisefloor had measured GPS interference in areas
+        reaching into Ukraine on 22 of the 30 days to then, so showing it beside the drop would have explained nothing. Contains data derived from
+        <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL 1.0), processed by Noisefloor.</p>
     </section>
 
     <section class="card" aria-labelledby="m-trend-h">

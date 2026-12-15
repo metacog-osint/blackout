@@ -5,7 +5,8 @@ The register (`satcom_networks.json`, committed) is compiled by hand from regist
 APNIC, LACNIC, AFRINIC), PeeringDB, and the operators' own sites for what a network does. Nothing is excluded: a
 network that is not satellite internet (AS34602, a Moscow home ISP called Starlink; AS29242, Viasat Ukraine's
 satellite-TV company) stays in, classed as such, because a reader searching the name should find it and see why it is
-not counted. `confidence` says how far the class was checked.
+not counted. `confidence` says how far the class was checked. `research_triggers` in the register says what calls for
+searching the registries again (a new operator, launches for a constellation with no row, an announced service).
 
 Classes (closed list, CLASSES): satellite_internet (consumer or enterprise access over satellite),
 satellite_maritime_aviation (connectivity sold to ships and aircraft), satellite_operator_other (teleport, capacity,
@@ -328,7 +329,7 @@ def drop_rule(points: list[tuple[str, float]]) -> dict:
     counts = now["normal"] / q if q else 0.0
     if counts < MIN_NORMAL_COUNTS:
         return {"state": "coarse", "weeks": now["weeks"], "weekday_pct": now["pct"],
-                "why": f"too coarse to flag: its normal for these hours is about {counts:.0f} counts an hour"}
+                "why": f"too coarse to flag, as its normal for these hours is about {counts:.0f} counts an hour"}
     out = {"state": "ok", "weekday_pct": now["pct"], "weeks": now["weeks"], "prior_pct": prior["pct"]}
     if now["pct"] >= DROP_BELOW_PCT or prior["pct"] is None or prior["pct"] >= DROP_BELOW_PCT:
         return out

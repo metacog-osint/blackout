@@ -1365,6 +1365,79 @@ export const VOCAB = {
     "named": "A party is named: a victim's country, a network's home, an operator's origin. A join by place skips it.",
     "zone": "The program's own multi-country zone; counts as one place, not as each country in it."
   },
+  "event_ladder": {
+    "url": "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/event-ladder.md",
+    "rule": {
+      "id": "ladder-1",
+      "text": "ladder-1: a report is a lead until a reviewer confirms it or it is verified by two independent origins, an official source within its own remit, or a published geolocation; a party's claims and state media count as one origin per government and never verify or raise an item alone"
+    },
+    "states": [
+      {
+        "id": "lead",
+        "step": 1,
+        "label": "Lead",
+        "meaning": "Reported by one origin and screened into scope, but not checked. Read it as reported, not as fact."
+      },
+      {
+        "id": "confirmed",
+        "step": 2,
+        "label": "Confirmed",
+        "meaning": "A reviewer judged it a real event within scope. It still rests on one origin: nothing independent has checked it."
+      },
+      {
+        "id": "verified",
+        "step": 3,
+        "label": "Verified",
+        "meaning": "Checked independently: two or more independent origins, an official source within its own remit, or a published geolocation."
+      }
+    ],
+    "earlier_names": {
+      "reported": "lead",
+      "corroborated": "verified"
+    },
+    "basis_labels": {
+      "origins": "independent origins",
+      "official": "an official source within its own remit",
+      "geolocation": "a published geolocation"
+    },
+    "claim_labels": {
+      "party_claim": {
+        "label": "Party claim",
+        "meaning": "Rests only on a party to the conflict describing its own action or an adversary's loss. It raises nothing on its own."
+      },
+      "state_media": {
+        "label": "State media",
+        "meaning": "Rests only on media a state owns or controls. It raises nothing on its own."
+      }
+    },
+    "coverage": [
+      {
+        "id": "several",
+        "label": "Several independent sources",
+        "min": 3,
+        "max": null
+      },
+      {
+        "id": "few",
+        "label": "One or two sources",
+        "min": 1,
+        "max": 2
+      },
+      {
+        "id": "none",
+        "label": "Not monitored",
+        "min": 0,
+        "max": 0
+      },
+      {
+        "id": "no_independent",
+        "label": "No independent source",
+        "min": 0,
+        "max": 0,
+        "uncounted": true
+      }
+    ]
+  },
   "zones": {
     "01_Ukraine_Conflict": {
       "name": "Ukraine Conflict",
@@ -1830,6 +1903,7 @@ export function confidenceChip(level) {
 /** Two chips for one judgment, never joined into one sentence. */
 export function judgmentChips(item) {
   const chips = [];
+  if (item.kind === "observation") return chips;   // an observation carries no likelihood or confidence
   if (typeof item.probability === "number") {
     const t = termFor(item.probability);
     chips.push({ kind: "likelihood", text: likelihoodLabel(item.probability), step: t.step, tooltip: ukTooltip(item.probability) });
@@ -1913,6 +1987,46 @@ export function ladderRung(stage) {
   const l = VOCAB.ladders[ladder];
   if (!l || !l.values[value]) return null;
   return { ladder: l.name, value, ...l.values[value] };
+}
+
+/**
+ * An event item's place on the ladder lead, confirmed, verified (docs/event-ladder.md), or null for an item outside
+ * it (a measurement or a judgment). Reads the kit 0.6.2 names reported and corroborated as lead and verified.
+ * Returns {state, step, label, meaning, basis, basis_label, claim, claim_label, claim_meaning, rule, url}.
+ */
+export function eventState(item) {
+  const c = item && (item.properties || item).corroboration;
+  if (!c || typeof c !== "object") return null;
+  const L = VOCAB.event_ladder;
+  const id = L.earlier_names[c.state] || c.state;
+  const s = L.states.find((x) => x.id === id);
+  if (!s) return null;
+  const claimKey = c.party_claim === true ? "party_claim" : c.state_media === true ? "state_media" : null;
+  const claim = claimKey && id !== "verified" ? L.claim_labels[claimKey] : null;
+  return {
+    state: s.id, step: s.step, label: s.label, meaning: s.meaning,
+    basis: id === "verified" ? c.basis || null : null,
+    basis_label: id === "verified" ? L.basis_labels[c.basis] || null : null,
+    claim: claim ? claimKey : null, claim_label: claim ? claim.label : null, claim_meaning: claim ? claim.meaning : null,
+    rule: L.rule.text, url: L.url,
+  };
+}
+
+/** The coverage table's class: {id, label}. Pass a tic-coverage/1 row, or a count of independent source groups and
+ * the count of groups read but set aside or not counted (kit 0.6.17: none independent but some read is
+ * no_independent, "No independent source", not "Not monitored"). */
+export function coverageClass(independent, uncounted = 0) {
+  let n = independent, u = uncounted;
+  if (independent && typeof independent === "object") {
+    n = independent.independent;
+    u = (independent.set_aside || []).length + (independent.not_counted || []).length;
+  }
+  n = Number(n) || 0;
+  u = Number(u) || 0;
+  const classes = VOCAB.event_ladder.coverage;
+  const c = n <= 0 && u > 0 ? classes.find((x) => x.uncounted)
+    : classes.find((x) => !x.uncounted && n >= x.min && (x.max === null || n <= x.max));
+  return c ? { id: c.id, label: c.label } : { id: "none", label: "Not monitored" };
 }
 
 const ARROWS = { new: "✦", raised: "↑", lowered: "↓", unchanged: "→", changed: "⇄", withdrawn: "✕" };
@@ -2070,4 +2184,77 @@ export function tips(items, interestsDoc) {
     }
   }
   return out;
+}
+
+// ---- Chart downloads and embeds (kit 0.6.36) ----
+// A chart's data and its drawing can be saved as the page shows them: CSV for the numbers, SVG for the picture.
+
+// One CSV field. A cell that would open as a formula in a spreadsheet ("=", "+", "-", "@", tab, CR) gets a leading
+// single quote, the usual defence against formula injection.
+function csvField(v) {
+  let s = v === null || v === undefined ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s) && !(typeof v === "number" && Number.isFinite(v))) s = "'" + s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+// rows: an array of arrays (header row first) or of objects with `columns` naming the keys in order.
+export function chartCsv(rows, columns) {
+  const lines = [];
+  if (columns) {
+    lines.push(columns.map(csvField).join(","));
+    for (const r of rows) lines.push(columns.map((c) => csvField(r[c])).join(","));
+  } else {
+    for (const r of rows) lines.push(r.map(csvField).join(","));
+  }
+  return lines.join("\r\n") + "\r\n";
+}
+
+// A standalone SVG file from the markup of a chart's <svg>: adds the namespace and a title, and strips scripts and
+// event-handler attributes so a saved file never carries code.
+export function chartSvg(svgMarkup, title) {
+  let s = String(svgMarkup).trim();
+  if (!/^<svg[\s>]/i.test(s)) throw new Error("chartSvg wants the markup of an <svg> element");
+  s = s.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, "");
+  if (!/^<svg[^>]*\sxmlns\s*=/i.test(s)) s = s.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  if (title) {
+    const esc = String(title).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    s = s.replace(/^(<svg[^>]*>)/i, `$1<title>${esc}</title>`);
+  }
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + s + "\n";
+}
+
+// Browser only: adds "Download SVG" and "Download CSV" buttons after a chart. `svg` is the chart's <svg> element,
+// `rows`/`columns` as for chartCsv, `name` the file stem. Returns the container, or null outside a browser.
+export function addChartDownloads(svg, rows, { columns, name = "chart", title } = {}) {
+  if (typeof document === "undefined" || !svg || !svg.parentNode) return null;
+  const save = (text, type, ext) => {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `${name}.${ext}`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const box = document.createElement("div");
+  box.className = "tic-chart-downloads";
+  for (const [label, fn] of [
+    ["Download SVG", () => save(chartSvg(svg.outerHTML, title), "image/svg+xml", "svg")],
+    ["Download CSV", () => save(chartCsv(rows, columns), "text/csv;charset=utf-8", "csv")],
+  ]) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.addEventListener("click", fn);
+    box.appendChild(b);
+  }
+  svg.parentNode.insertBefore(box, svg.nextSibling);
+  return box;
+}
+
+// The HTML a reader pastes to embed a page: an iframe with a title, lazy loading and no referrer sent. Only https
+// URLs are accepted.
+export function embedSnippet(url, { title, height = 420 } = {}) {
+  const u = new URL(url);
+  if (u.protocol !== "https:") throw new Error("embedSnippet wants an https URL");
+  const attr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const h = Number.isInteger(height) && height > 0 ? height : 420;
+  return `<iframe src="${attr(u.href)}" title="${attr(title || "The Intelligence Company")}" width="100%" height="${h}" ` +
+    `loading="lazy" referrerpolicy="no-referrer" style="border:1px solid #ccc" allowfullscreen></iframe>`;
 }

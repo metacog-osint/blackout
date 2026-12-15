@@ -63,6 +63,18 @@ def program_entry(pid: str) -> dict:
     return next((p for p in registry()["programs"] if p["id"] == pid), {})
 
 
+def layers() -> list[dict]:
+    """The seven layers of the operational environment, top to bottom, as the hub draws them (kit 0.6.18):
+    [{key, name, short?}]."""
+    return registry()["layers"]["values"]
+
+
+def program_layer(pid: str) -> str | None:
+    """A program's one home layer: a key from layers(), "all" for a program that reads every layer (COP, Verdict),
+    or None for a program outside the drawing or not in the registry (kit 0.6.18)."""
+    return program_entry(pid).get("layer")
+
+
 def _iso(d: datetime) -> str:
     return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -190,21 +202,19 @@ def areas_for(item: dict, interest: dict, areas: dict[str, list[str]], boxes: di
     cc = set(item.get("countries") or [])
     if not cc and geom:
         cc = set(geo.countries_for_geometry(geom))
-    ibbox = geo.geometry_bbox(geom) if geom else None
+    ibboxes = geo.geometry_bboxes(geom) if geom else []   # two boxes for a shape crossing the 180th meridian
 
     def _in_area(a: str) -> bool:
         if cc & set(areas.get(a, [])):
             return True
-        if ibbox is not None:
-            return any(geo.boxes_intersect(ibbox, b) for b in _area_boxes(boxes, a))
-        return False
+        return any(geo.boxes_intersect(ib, b) for ib in ibboxes for b in _area_boxes(boxes, a))
 
     if interest.get("anywhere"):  # worldwide: keep every match, labelled with any areas it falls in
         return [a for a in wanted if _in_area(a)]
     hit = [a for a in wanted if _in_area(a)]
     if hit:
         return hit
-    if not cc and ibbox is None:
+    if not cc and not ibboxes:
         return [] if interest.get("global") else None
     if not wanted:  # a program with no named areas takes items from anywhere
         return []

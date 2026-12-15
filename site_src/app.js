@@ -1,5 +1,5 @@
 // Blackout page: reads data/snapshot.json, data/feed.geojson (tic-feed/2) and data/method.json, and draws ten tabs;
-// data/trends.json is read when the Trends tab is first shown.
+// data/trends.json is read when the Trends tab is first shown, data/satcom-noisefloor.json once the Satellite tab is drawn.
 // Rules kept here: feed text is always inserted as text (no HTML strings); no inline styles (CSP); measurements are
 // never called judgments, and provider and Cloudflare items are labelled as their own reports; times go through
 // tic-time.js. The map (MapLibre, map.js) loads only when the Overview is first shown.
@@ -91,10 +91,26 @@ function feat(prefix, exact) {
   return f ? f.properties : null;
 }
 
+// Which source reads failed whole in this run, so an empty list is never worded as "nothing found". A problem that names
+// a country or network is one missing record in a source that did answer. Cable corridors are judged from IODA's country
+// outages, so they are unread whenever those are.
+function unreadSources(snap) {
+  if (snap.mode !== "live") return {};
+  const failed = (source) => ((snap.collection && snap.collection.problems) || []).some((p) => p.source === source && !p.country && !p.asn);
+  const radar = (snap.radar && snap.radar.read) || {};
+  return {
+    ioda: failed("ioda"),
+    iodaNetworks: failed("ioda-asn"),
+    ooni: failed("ooni") && !(snap.censorship || []).length,
+    radar: !snap.radar || (radar.annotations === false && radar.anomalies === false),
+  };
+}
+
 function model() {
   const snap = S.snap;
   const r = snap.radar || {};
   return {
+    unread: unreadSources(snap),
     outages: (snap.outages || []).filter(published).sort((a, b) => b.drop_pct - a.drop_pct),
     ooni: (snap.censorship || []).filter(ooniHit).sort((a, b) => b.anomaly_rate - a.anomaly_rate),
     ooniBelow: (snap.censorship || []).filter((c) => !ooniHit(c)).sort((a, b) => b.anomaly_rate - a.anomaly_rate),
@@ -367,7 +383,7 @@ function incidentRow(i) {
     title: `${i.provider_label}: ${i.title}${loc}`,
     badges: [kindBadge(p, "the provider"), i.status ? badge(i.status, "warn") : null, i.severity ? badge(i.severity) : null, badge("BO-IND-7", "doc")],
     lines: [muted(joinNodes([i.started_at ? ["Since ", timeEl(i.started_at)] : "Start not given",
-      i.updated_at ? ["last update ", timeEl(i.updated_at)] : null, i.updates ? `${i.updates} update(s)` : null, i.service || null,
+      i.updated_at ? ["last update ", timeEl(i.updated_at)] : null, i.updates ? plural(i.updates, "update") : null, i.service || null,
       ext(i.link, "provider's page")])),
       where.length ? muted("Affected, as the provider lists them: " + where.slice(0, 12).join(", ") + (where.length > 12 ? ` and ${where.length - 12} more` : "")) : null,
       i.long_running ? muted(`Still open on ${i.provider_label}'s page, with no update in ${i.quiet_days} days: listed as long-running, not counted as current.`) : null],
@@ -671,10 +687,25 @@ let COUNTRY_NAMES = {};
 function countryName(cc) { return cc ? COUNTRY_NAMES[cc] || cc : ""; }
 
 // ---------------------------------------------------------------- tabs
+// Notes about one record that drop nothing, as feed.py's DATA_NOTES has them ([source, text in the error]). They do
+// not mark a lane failed there, so they do not raise the "Incomplete collection" banner here; the snapshot still
+// lists them. tests/test_blackout.py checks that this list matches feed.DATA_NOTES.
+const DATA_NOTES = [
+  ["odin:odin-county", "not in the Gazetteer"],
+  ["eia:eia-places", "has no point in eia.PLACES"],
+  ["faa", "the FAA's page says NO Advisory"],
+  ["iaea:iaea-rss", "IAEA RSS not read; the update was read from the Wayback Machine"],
+  ["blackmarble:earthdata-token", "the Earthdata token expires "],
+];
+function isDataNote(p) {
+  const src = String(p.source || ""), err = String(p.error || "");
+  return DATA_NOTES.some(([s, text]) => src === s && err.includes(text));
+}
+
 function renderBanner() {
   const snap = S.snap;
   const b = $("mode-banner");
-  const problems = (snap.collection && snap.collection.problems) || [];
+  const problems = ((snap.collection && snap.collection.problems) || []).filter((p) => !isDataNote(p));
   b.replaceChildren();
   b.className = "mode-banner";
   if (snap.mode !== "live") {
@@ -684,13 +715,23 @@ function renderBanner() {
   } else if (problems.length) {
     const srcs = [...new Set(problems.map((p) => String(p.source || "unknown").split(":")[0]))];
     b.classList.add("problems");
-    b.append(h("strong", {}, "Incomplete collection. "), `${problems.length} problem(s) reading ${srcs.join(", ")}; missing data is left out, not filled in. Details in the `,
+    b.append(h("strong", {}, "Incomplete collection. "), `${plural(problems.length, "problem")} reading ${srcs.join(", ")}; missing data is left out, not filled in. Details in the `,
       h("a", { href: "data/snapshot.json" }, "snapshot JSON"), ".");
     b.hidden = false;
   } else {
     b.hidden = true;
   }
   $("as-of").replaceChildren("Data as of ", timeEl(snap.generated_at), `; ${NEXT_RUN}.`);
+}
+
+// The telescope-side event counts once. The darknet-only dips that feed.py folds into one note are one change, not
+// one outage a country: the tab badge, the tile and Today's reading use `count`, and the list shows one card.
+function outageSplit(outages, tel) {
+  const ccs = new Set(tel ? tel.countries || [] : []);
+  const isFolded = (o) => o.single_signal === "merit-nt" && ccs.has(o.country);
+  const folded = outages.filter(isFolded);
+  const shown = outages.filter((o) => !isFolded(o));
+  return { shown, folded, count: shown.length + (folded.length ? 1 : 0) };
 }
 
 function setCount(id, n, hot) {
@@ -705,6 +746,7 @@ function renderTiles(m) {
   const judged = S.feats.filter((f) => f.properties.kind === "assessment").length;
   const drops = m.watch.filter((w) => w.indicator_id === "BO-IND-6").length;
   const ind1 = m.outages.filter((o) => o.indicator_id === "BO-IND-1").length;
+  const outs = outageSplit(m.outages, telescope()).count;
   const powerN = laneFeats("power").filter((x) => x.p.tier !== "routine").length;
   // The ZNPP on a single line is a standing state, not news, so only a new loss marks the tile: a US balancing
   // authority, state or city, or the plant without off-site power.
@@ -712,35 +754,36 @@ function renderTiles(m) {
   const routingN = laneFeats("routing").length;
   const tile = (href, k, v, note, hot) => ({ href, k, v, note, hot });
   const all = [
-    tile("#outages", "Outages (IODA)", m.outages.length, m.outages.length ? `${ind1} at BO-IND-1, ${m.outages.length - ind1} single-source` : "none at an indicator", ind1 > 0),
-    tile(judged ? "#" + firstJudgmentKey() : "#method", "Judgments", judged, "cable-corridor outages", judged > 0),
-    tile("#censorship", "Censorship (OONI)", m.ooni.length, "countries at or above 15%"),
-    tile("#radar", "Cloudflare Radar", m.annotations.length + m.anomalies.length, `${m.annotations.length} outages, ${m.anomalies.length} anomalies`),
+    tile("#outages", "Outages (IODA)", outs, m.unread.ioda ? "not read" : outs ? `${ind1} at BO-IND-1, ${outs - ind1} single-source` : "none at an indicator", ind1 > 0),
+    tile(judged ? "#" + firstJudgmentKey() : "#method", "Judgments", judged, m.unread.ioda && !judged ? "not read" : "cable-corridor outages", judged > 0),
+    tile("#censorship", "Censorship (OONI)", m.ooni.length, m.unread.ooni ? "not read" : "countries at or above 15%"),
+    tile("#radar", "Cloudflare Radar", m.annotations.length + m.anomalies.length, m.unread.radar ? "not read" : `${m.annotations.length} outages, ${m.anomalies.length} anomalies`),
     tile("#power", "Power", powerN, powerNote(m), powerHot),
     tile("#routing", "Routing (BGP)", routingN, m.bgp ? `${fmt(m.bgp.counts.hijacks)} hijacks, ${fmt(m.bgp.counts.leaks)} leaks in 72 h; widely seen listed` : "not read", false),
-    tile("#cables", "Cable corridor alerts", m.alerts.length, `of ${m.corridors.length} corridors watched`, m.alerts.length > 0),
+    tile("#cables", "Cable corridor alerts", m.alerts.length, m.unread.ioda ? "not read" : `of ${m.corridors.length} corridors watched`, m.alerts.length > 0),
     tile("#providers", "Provider incidents", m.incidents.length, m.quietIncidents.length
       ? `open on their own status pages; ${m.quietIncidents.length} more with no update in ${QUIET_DAYS}+ days`
       : "open on their own status pages"),
-    tile("#providers", "Provider networks dropping", drops, `of ${m.watchlist.length} watched on IODA`, drops > 0),
+    tile("#providers", "Provider networks dropping", drops, m.unread.iodaNetworks ? "not read" : `of ${m.watchlist.length} watched on IODA`, drops > 0),
     tile("#providers/faa", "FAA ground stops", m.faaStops.filter(faaHot).length, m.faa ? "US flights stopped: every airport, an airline or a system outage (24 h)" : "not read",
       m.faaStops.some((e) => faaHot(e) && e.in_effect)),
     tile("#providers/public", "Reported outages", m.publicSurges.length, m.bluesky || m.gdelt ? "US services the public or the press report down (Bluesky, news)" : "not read",
       m.publicSurges.some((x) => x.b && x.g))];
-  // A tile with something in it stays a tile; the zeros fold into one "Quiet now" line, and a lane that wasn't read
-  // says so there rather than reading as quiet.
+  // A tile with something in it stays a tile; the zeros fold into one "Quiet now" line. A lane that wasn't read is
+  // never called quiet: it is named after that, as not read.
   const busy = all.filter((t) => t.v > 0 || t.hot);
-  const quiet = all.filter((t) => !(t.v > 0 || t.hot));
+  const rest = all.filter((t) => !(t.v > 0 || t.hot));
+  const quiet = rest.filter((t) => t.note !== "not read");
+  const notRead = rest.filter((t) => t.note === "not read");
+  const links = (list) => joinNodes(list.map((t) => h("a", { href: t.href }, t.k)), ", ");
   $("tiles").replaceChildren(...busy.map((t) => h("a", { class: "tile" + (t.hot ? " hot" : ""), href: t.href },
     h("span", { class: "k" }, t.k), h("span", { class: "v" }, String(t.v)), t.note ? h("span", { class: "n" }, t.note) : null)));
   $("tiles").hidden = !busy.length;
   const q = $("quiet");
   q.replaceChildren();
-  if (quiet.length) {
-    q.append(h("strong", {}, "Quiet now: "), ...joinNodes(quiet.map((t) => h("a", { href: t.href }, t.note === "not read" ? `${t.k} (not read)` : t.k)), ", "),
-      ". Nothing at these in this run.");
-  }
-  q.hidden = !quiet.length;
+  if (quiet.length) q.append(h("strong", {}, "Quiet now: "), ...links(quiet), ". Nothing at these in this run. ");
+  if (notRead.length) q.append(h("strong", {}, "Not read: "), ...links(notRead), ". Blackout could not check these in this run.");
+  q.hidden = !rest.length;
   renderReading(m, judged);
 }
 
@@ -757,9 +800,17 @@ function outageReading(total, ind1) {
   return rest ? [...head, " and ", ...dips(rest), ", measured by IODA"] : [...head, ", measured by IODA"];
 }
 
+// The sentence that follows the reading when a source it draws on was not read: a count left out is unknown, not zero.
+function readingGap(unread) {
+  const said = [];
+  if (unread.ioda) said.push("IODA could not be read, so country outages and cable corridors are unknown, not zero.");
+  if (unread.ooni) said.push("OONI could not be read, so censorship is unknown, not zero.");
+  return said.length ? " " + said.join(" ") : "";
+}
+
 function renderReading(m, judged) {
   const n = (v, one, many) => (v ? [h("b", {}, fmt(v)), ` ${v === 1 ? one : many}`] : null);
-  const ioda = outageReading(m.outages.length, m.outages.filter((o) => o.indicator_id === "BO-IND-1").length);
+  const ioda = outageReading(outageSplit(m.outages, telescope()).count, m.outages.filter((o) => o.indicator_id === "BO-IND-1").length);
   const parts = [
     ioda && ioda.map((x) => (typeof x === "string" ? x : h("b", {}, x.b))),
     n(m.ooni.length, "country at or above 15% in OONI's censorship measurements", "countries at or above 15% in OONI's censorship measurements"),
@@ -769,8 +820,10 @@ function renderReading(m, judged) {
   ].filter(Boolean);
   const body = [];
   parts.forEach((p, i) => { if (i) body.push(i === parts.length - 1 ? (parts.length > 2 ? ", and " : " and ") : ", "); body.push(...p); });
+  const gap = readingGap(m.unread);
   $("reading").replaceChildren(h("span", { class: "tic-reading-k" }, "Today\u2019s reading"),
-    ...(parts.length ? [...body, " in this run."] : ["No outages, censorship readings, cable alerts or provider incidents in this run."]));
+    ...(parts.length ? [...body, " in this run."] : [gap ? "Nothing to report from the sources that were read in this run." : "No outages, censorship readings, cable alerts or provider incidents in this run."]),
+    gap);
 }
 
 function powerNote(m) {
@@ -832,16 +885,25 @@ function renderNow(m) {
     add("#radar", "Cloudflare Radar", `${m.anomalies.length} verified traffic anomal${m.anomalies.length === 1 ? "y" : "ies"}`,
       Object.entries(where).map(([k, n]) => (n > 1 ? `${k} (${n})` : k)).join(", "));
   }
-  $("now").replaceChildren(...(items.length ? items : [h("li", { class: "empty" }, "Nothing meets an indicator in this run. ", NEXT_RUN, ".")]));
+  $("now").replaceChildren(...(items.length ? items : [h("li", { class: "empty" }, "Nothing meets an indicator in this run.", readingGap(m.unread), " ", NEXT_RUN, ".")]));
+}
+
+// One card for the telescope-side event; it opens to each country's own reading (a link to a country opens it).
+function telescopeCard(tel, folded) {
+  return h("details", { class: "row telescope" },
+    h("summary", {}, h("strong", {}, `IODA darknet signal down in ${folded.length} countries at once`), ", since ",
+      timeEl(tel.data_as_of), ". Open for each country."),
+    h("p", { class: "line muted" }, `${tel.title}. This reads as a change at the telescope's side (BO-H-1C), not lost connectivity, so it counts once.`),
+    folded.map(outageRow));
 }
 
 function renderOutages(m) {
   const live = S.snap.mode === "live";
   const tel = telescope();
-  const note = $("outage-note");
-  note.hidden = !tel;
-  note.textContent = tel ? `${tel.title}. This reads as a change at the telescope's side (BO-H-1C), so the feed lists it once; each country's reading is below.` : "";
-  $("outage-list").replaceChildren(...(m.outages.length ? m.outages.map(outageRow) : [emptyNote(
+  const { shown, folded } = outageSplit(m.outages, tel);
+  const cards = [...shown.map(outageRow), ...(folded.length ? [telescopeCard(tel, folded)] : [])];
+  $("outage-list").replaceChildren(...(cards.length ? cards : [emptyNote(
+    m.unread.ioda ? "IODA could not be read this run, so Blackout can't say which countries have an outage. Cloudflare Radar and NetBlocks, below, are read separately. " :
     "No country meets an IODA indicator in this run. A country appears here when IODA lists an outage event and its BGP or active-probing signal is down 25% or more for 30 minutes or longer (BO-IND-1), or when one signal drops while BGP holds (BO-IND-4). ",
     NEXT_RUN, ".")]));
   const rows = [...m.annotations.map(radarAnnotationRow), ...m.anomalies.map(radarAnomalyRow)];
@@ -875,12 +937,30 @@ function renderCensorship(m) {
 
 function powerProblems(prefix) {
   const probs = ((S.snap.collection && S.snap.collection.problems) || []).filter((p) => String(p.source || "").startsWith(prefix));
-  return probs.length ? [muted(`Not read this run: ${probs.slice(0, 3).map((p) => p.error).join("; ")}` + (probs.length > 3 ? ` and ${probs.length - 3} more` : ""))] : [];
+  return probs.length ? [muted(`Not read this run: ${[...new Set(probs.slice(0, 3).map((p) => plainError(p.error)))].join("; ")}` + (probs.length > 3 ? ` and ${probs.length - 3} more` : "") + ".")] : [];
+}
+// A collector's error in plain words: the exception's class name is dropped, its HTTP status kept.
+function plainError(e) {
+  const s = String(e || "");
+  const http = s.match(/HTTP(?: Error)? (\d{3})/);
+  if (http) return `the source answered with an error (HTTP ${http[1]})`;
+  if (/timed? ?out|Timeout/i.test(s)) return "the source did not answer in time";
+  if (/URLError|ConnectionError|ConnectionReset|getaddrinfo|OSError/.test(s)) return "the source could not be reached";
+  return s.replace(/^[A-Za-z_.]*(Error|Exception): /, "") || "the read failed";
+}
+// The IAEA read failed this run: the last reading a live run published, with its date, never shown as current.
+function znppLastGood(z) {
+  const s = z.stated_in || (z.state !== "not_stated" ? z : null);
+  const which = s || z;
+  return [emptyNote("The IAEA's updates were not read this run. The last reading here is Update ", String(which.number), ", dated ", day(which.date),
+    s ? `: ${ZNPP_STATE[s.state]}. ` : ", which does not state the plant's off-site power. ", "It may be out of date. ", NEXT_RUN, "."),
+  muted(joinNodes([ext(which.link, "the IAEA's update"), ext(which.archived, "archived copy read")]))];
 }
 function renderPower(m) {
   const live = S.snap.mode === "live";
   const none = (what) => emptyNote(live ? `Nothing was read from ${what} this run, so nothing can be said from it. ` : `Nothing from ${what} in a seed build: it is never made up. `, NEXT_RUN, ".");
-  $("znpp").replaceChildren(...(m.znpp ? [znppRow(m.znpp)] : [none("the IAEA's updates")]), ...powerProblems("iaea"));
+  $("znpp").replaceChildren(...(m.znpp ? [znppRow(m.znpp)] : S.snap.znpp_last_good ? znppLastGood(S.snap.znpp_last_good) : [none("the IAEA's updates")]),
+    ...powerProblems("iaea"));
   const e = m.eia;
   const low = e ? e.bas.filter((b) => b.state === "low") : [];
   $("eia-list").replaceChildren(...(!e ? [none("EIA-930")] : [
@@ -952,6 +1032,7 @@ function renderContext(m) {
 
 function renderCables(m) {
   $("corridors").replaceChildren(...(m.alerts.length ? m.alerts.map(corridorAlertRow) : [emptyNote(
+    m.unread.ioda ? "IODA could not be read this run, so the cable corridors could not be checked. " :
     `No corridor alert in this run across the ${m.corridors.length} corridors watched. One appears when two or more countries served by the same corridor drop 20% or more within 2 hours of each other (BO-IND-2), or when a drop meets a suite tip within 50 km of a corridor point (BO-IND-5). `,
     NEXT_RUN, ".")]));
   const alertBy = Object.fromEntries(m.alerts.map((a) => [a.corridor_id, a]));
@@ -1072,6 +1153,37 @@ function renderSatNow(sat) {
       : emptyNote("No satellite network had a measurable series this run."));
   return rows.length;
 }
+// What Noisefloor measured in Starlink's countries (data/satcom-noisefloor.json, blackout/noisefloor_context.py):
+// context on this page only, never in the feed and never a cause. The card stays hidden when the file is not there.
+let nfLoading = null;
+function loadNoisefloor() {
+  nfLoading = nfLoading || getJSON("data/satcom-noisefloor.json", true).then((doc) => {
+    if (doc && doc.format === "blackout-satcom-noisefloor/1") renderSatNoisefloor(doc);
+  });
+  return nfLoading;
+}
+function nfReading(c) {
+  const on = [day(c.day), c.drop_day ? " (the day the drop began)" : ""];
+  const cover = `${Math.round(c.covered_pct)}% of the country covered`;
+  if (c.state === "measured") return [ext(c.link, plural(c.events, "event")), " also measured on ", on, c.border_only ? ", only in areas mostly outside the country" : ""];
+  if (c.state === "nothing") return [ext(c.link, "None measured"), " on ", on, `, ${cover}`];
+  if (c.state === "no_reading") return [ext(c.link, "No reading"), " on ", on, `: too few aircraft to measure, ${cover}`];
+  if (c.state === "pending") return ["Noisefloor has not published ", on, " yet"];
+  return ["Noisefloor's files for ", on, " could not be read"];
+}
+function renderSatNoisefloor(doc) {
+  const rows = satNowRows(S.snap.satcom).filter(({ r, cc }) => r.asn === doc.asn && cc && doc.countries[cc]).map(({ cc, m, share }) => {
+    const c = doc.countries[cc];
+    const d = c.days;
+    return tr([`nf-${cc}`], "satcom", [(share && share.name) || countryName(cc), h("strong", {}, satPct(m)), h("span", {}, nfReading(c)),
+      [`measured on ${d.measured}${d.measured && c.border_days === d.measured ? " (mostly outside the country each time)" : ""}`, d.nothing ? `none on ${d.nothing}` : null, d.no_reading ? `no reading on ${d.no_reading}` : null].filter(Boolean).join(", ")]);
+  });
+  $("sat-nf").replaceChildren(rows.length
+    ? table("GPS interference in Starlink's countries", ["Country", "Starlink now, % of normal", "GPS interference (Noisefloor)", `Last ${doc.days_read} days`], rows)
+    : emptyNote("Noisefloor could not be read this run. ", NEXT_RUN, "."));
+  $("sat-nf-card").hidden = false;
+  if (T) T.renderAll($("sat-nf-card"));
+}
 function renderSatRegister(sat) {
   const traffic = satTraffic(sat);
   const q = satState.q.trim().toLowerCase().replace(/^as/, "");
@@ -1102,6 +1214,7 @@ function renderSatcom() {
   }
   if (!satState.classes) satState.classes = new Set(sat.classes);
   renderSatNow(sat);  // no count on the tab: these are levels, not items
+  if (S.snap.mode === "live") loadNoisefloor();
   $("sat-classes").replaceChildren(...sat.classes.map((c) => h("label", { class: "sat-class" },
     h("input", { type: "checkbox", value: c, checked: satState.classes.has(c), onchange: (e) => {
       if (e.target.checked) satState.classes.add(c); else satState.classes.delete(c);
@@ -1210,11 +1323,15 @@ function worldDaily(doc) {
   }
   return by;
 }
+// A country is listed when a column has something to show for it. One whose only report is a Radar traffic anomaly or
+// a standing flag would be a row of zeros: those are counted in the line above the table and listed in their own parts.
+const trendShown = (p) => !!(counted(p) || p.episodes || p.radar_outages || p.netblocks_connectivity);
+const trendOnlyOther = (p) => !trendShown(p) && !!(p.radar_anomalies || p.standing_hours);
 function trendCountryList(doc, n) {
   const q = trendState.q.trim().toLowerCase();
   return Object.entries(doc.countries || {}).map(([cc, c]) => ({ cc, c, w: (c.windows || {})[n] })).filter(({ w }) => w)
     .filter(({ cc, c }) => !q || cc.toLowerCase() === q || String(c.name || "").toLowerCase().includes(q))
-    .filter(({ w }) => [w.current, w.previous].some((p) => counted(p) || p.episodes || p.radar_outages || p.radar_anomalies || p.netblocks_posts))
+    .filter(({ w }) => [w.current, w.previous].some(trendShown))
     .sort((a, b) => (counted(b.w.current) || 0) - (counted(a.w.current) || 0) || (b.w.current.radar_outages || 0) - (a.w.current.radar_outages || 0)
       || (b.w.current.netblocks_connectivity || 0) - (a.w.current.netblocks_connectivity || 0) || a.cc.localeCompare(b.cc));
 }
@@ -1230,7 +1347,10 @@ function renderTrendCountries(doc) {
       pair(cu.radar_outages, pr.radar_outages), pair(cu.netblocks_connectivity, pr.netblocks_connectivity),
       lv == null ? "" : `${lv}%`, exp(c.exposure)]);
   });
-  $("trend-shown").textContent = `${list.length} ${list.length === 1 ? "country" : "countries"} with something reported in the last ${2 * n} days${trendState.q.trim() ? ", matching the search" : ""}. Each cell: last ${n} days / the ${n} before.`;
+  const other = Object.values(doc.countries || {}).map((c) => (c.windows || {})[n]).filter((w) => w && ![w.current, w.previous].some(trendShown)
+    && [w.current, w.previous].some(trendOnlyOther)).length;
+  $("trend-shown").textContent = `${plural(list.length, "country", "countries")} with outage hours, an episode, a Radar outage or a NetBlocks post in the last ${2 * n} days${trendState.q.trim() ? ", matching the search" : ""}. Each cell: last ${n} days / the ${n} before.`
+    + (other ? ` ${plural(other, "more country", "more countries")} had only a Radar traffic anomaly or a standing flag, which this table has no column for.` : "");
   $("trend-countries").replaceChildren(rows.length ? table(`Countries, last ${n} days against the ${n} days before`,
     ["Country", "Outage hours", "Episodes", "Radar outages", "NetBlocks posts", "Lowest level", "Exposure (upper bound)"], rows)
     : emptyNote("No country matches that search."));
@@ -1379,7 +1499,7 @@ function render() {
   renderProviders(m);
   renderSatcom();
   renderMethod();
-  setCount("count-outages", m.outages.length + m.annotations.length + m.anomalies.length, m.outages.some((o) => o.indicator_id === "BO-IND-1"));
+  setCount("count-outages", outageSplit(m.outages, telescope()).count + m.annotations.length + m.anomalies.length, m.outages.some((o) => o.indicator_id === "BO-IND-1"));
   setCount("count-censorship", m.ooni.length, false);
   setCount("count-power", laneFeats("power").filter((x) => x.p.tier !== "routine").length, false);
   setCount("count-routing", laneFeats("routing").length, false);

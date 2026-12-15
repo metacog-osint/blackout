@@ -9,7 +9,7 @@ logged privately with a non-identifying note, and only a monthly count is public
 
 The private log is JSON lines, never tracked in a public repo:
     {"when": "2026-10-30T14:00:00Z", "program": "watchfloor", "reason": "threat_to_person",
-     "note": "non-identifying description", "referred_to": "FBI tips", "reviewer": "TB"}
+     "note": "non-identifying description", "referred_to": "FBI tips", "reviewer": "tic-analyst"}
 """
 
 import argparse

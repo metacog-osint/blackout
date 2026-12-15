@@ -38,7 +38,7 @@ DOWN = [(ioda, "fetch_ioda_live"), (ooni, "fetch_ooni_live"), (status_feeds, "fe
         (odin, "fetch_odin"), (blackmarble, "fetch_blackmarble"), (citizenlab, "fetch_testlists"),
         (satcom, "fetch_traffic")]
 NO_PREVIOUS = ("previous_health", "previous_nights", "previous_eia_hours", "previous_gdelt_counts", "previous_trends",
-               "previous_netblocks")
+               "previous_netblocks", "previous_znpp")
 
 
 def _no_previous(stack, **keep):

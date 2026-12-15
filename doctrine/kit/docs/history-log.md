@@ -13,6 +13,7 @@ Each run compares the feed just built with the items open after the last run and
 |---|---|
 | `new` | An item appears: the first time, or again after it ended |
 | `changed` | Its `tier` or `response_stage` moved; or, with `--reading-key` (opt-in, 0.5.13), that property moved. Other edits only raise `updates` |
+| `edited` | With `--log-edits` (opt-in, kit 0.6.20): its content changed and its status did not, such as a new summary or title, or a moved count. The line carries only the changes, not the full item |
 | `ended` | It left the feed while its source was read well on this run; or it was issued and ended between two runs and a catch-up query found it (then `new` and `ended` are written together, with `seen_live: false`) |
 
 A failed fetch never ends anything. An item the linter held back (`dropped` in the feed) is not ended either.
@@ -32,27 +33,32 @@ One JSON object per line, UTF-8, times in UTC.
 |---|---|
 | `format` | `tic-history/1` |
 | `at` | The run that wrote the line |
-| `change` | `new`, `changed` or `ended` |
+| `change` | `new`, `changed`, `edited` or `ended` |
 | `id`, `program` | The item's id and its program |
 | `subject_id` | The item's subject, when it has one (kit 0.6.0): the key the line is about |
 | `lane` | The source lane: the item's first source's `lane` when it names one (0.6.0), otherwise its id; the key of that source in the program's health record |
 | `first_seen`, `last_seen` | First and latest run that saw the item |
 | `peak_tier` | The highest tier it reached |
-| `updates` | How many times its content changed, apart from fields that change on every run |
+| `updates` | How many times its content changed, apart from fields that change on every run (`published_at`, `valid_until`, `data_as_of` and each source's `accessed_at`; before kit 0.6.20 only `published_at` and `accessed_at` were left out, so `updates` counted runs) |
 | `was` | On `changed`: the tier and response stage before, and the reading key's value before when it moved |
 | `ended_at`, `end_reason` | On `ended`. `ended_at` is the item's own `valid_until` when that falls between its last sighting and this run; otherwise this run's time, and the true end lies between `last_seen` and `ended_at` |
 | `seen_live` | `false` when the item was never in a feed and came from a catch-up query |
-| `item` | The full contract-v2 item as it stood (its last version, for `ended`) |
+| `was_hash`, `hash` | On `edited`: the item's content hash before and after |
+| `fields`, `removed`, `geometry` | On `edited`: the properties whose content changed, with their new values (sources as published, `accessed_at` included); the properties dropped; the new geometry when it moved. Each only when it has something |
+| `item` | On `new`, `changed` and `ended`: the full contract-v2 item as it stood (its last version, for `ended`). Not on `edited` |
 
-Because every line carries the full item, the log alone rebuilds the picture at any past time.
+Every `new`, `changed` and `ended` line carries the full item, and an `edited` line the changes since the line before (`history.apply_edit(item, line)` applies one), so the log alone rebuilds the picture at any past time. Fields that change on every run (`published_at`, `valid_until`, `data_as_of`, `accessed_at`) are not logged by an edit; the next full line gives them.
+
+**Edits (kit 0.6.20, opt-in).** `--log-edits` on the command line, or `edits=True` to `history.update()` and `history.run()`. Without it nothing changes but `updates`. Readers of a log that has edited lines must accept the kind and must not expect `item` on it. A run measured on 27 Nov 2026 found 50 to 600 content edits a day per program (Blackout, Relief).
 
 **A series under one id (0.5.13).** A program whose item stands for one series (a currency, a price index) and keeps the same id from one reading to the next passes `--reading-key data_as_of`: each new reading is then a `changed` line with the full item, and the reading before is no longer reported as ended. The value is stored apart from the status, so the first run with the option reports nothing for items already open. Programs whose ids carry the reading's date need nothing: each reading is `new`, and the one before `ended`. From
 0.6.0 such a program can send `subject_id` instead (below), and `--reading-key` then works on the subject.
 
 ## Files
 
-- `history/log/YYYY/MM/DD.jsonl`: today's lines. A day that has closed is gzipped once as `DD.jsonl.gz`, with no
-  timestamp in the gzip header, and never rewritten.
+- `history/log/YYYY/MM/DD.jsonl`: today's lines. A day that has closed is gzipped as `DD.jsonl.gz`, with no
+  timestamp in the gzip header. A late line for a day already closed (a run whose time falls on that day, logged after
+  a later run closed it) is added to the closed day, never written over it.
 - `history/state.json`: the items open after the last run, one per line, keyed by subject or id. From kit 0.6.0 it
   also holds `since` (the log's first run) and, per entry, `last_change` and `last_change_at` (when its state last
   moved, as the log saw it).

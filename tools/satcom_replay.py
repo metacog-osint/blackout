@@ -353,7 +353,7 @@ def evidence(row: dict, e: dict, anns: list[dict], posts: list[dict], viasat: li
     if any(w in str(row.get("operator")) for w in ("Viasat", "Inmarsat")):
         n = sum(1 for t in viasat if lo <= _dt(t) <= hi)
         if n:
-            got.append(f"Viasat MSS status, {n} update(s)")
+            got.append(f"Viasat MSS status, {n} update{'' if n == 1 else 's'}")
     return sorted(set(got))
 
 

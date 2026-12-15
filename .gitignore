@@ -16,3 +16,7 @@ private/
 /data/private/
 /data/trends.json
 /site/
+# local agent notes, kept outside the repo
+/CLAUDE.md
+/HANDOFF.md
+/GEMINI.md

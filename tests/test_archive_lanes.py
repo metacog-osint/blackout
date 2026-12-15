@@ -161,10 +161,12 @@ class RunTree:
             shutil.copytree(ROOT / d, tmp / d)
         offline_collect(tmp)
         blackout_cli.build_site(tmp)
-        (kit,) = re.findall(r"python (doctrine/kit/tic\.py history [^|;\n]*)", step("History").replace("\\\n", " "))
-        r = subprocess.run([sys.executable, *shlex.split(kit)], cwd=tmp, capture_output=True, text=True)
-        if r.returncode != 0:
-            raise RuntimeError(f"kit history failed: {r.stderr[-400:]}")
+        # The History step runs `python tools/blackout.py history` (the kit's history log on the built feed).
+        if "python tools/blackout.py history" not in step("History"):
+            raise RuntimeError("the History step no longer runs tools/blackout.py history")
+        with mock.patch("sys.stdout"), mock.patch.object(blackout_cli, "coverage_due", lambda *a, **k: False):
+            if blackout_cli.log_history(tmp) != 0:
+                raise RuntimeError("history step failed")
         with mock.patch("sys.stdout"):
             errs = blackout_cli.archive_all(tmp)                                          # blackout.py archive
             if errs:

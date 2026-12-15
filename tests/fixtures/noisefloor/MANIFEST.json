@@ -1,0 +1,47 @@
+{
+ "recorded_at": "2026-12-14T17:30:52Z",
+ "source": "Noisefloor, The Intelligence Company",
+ "licence": "ODbL 1.0; derived from adsb.lol",
+ "credit": "Contains data derived from adsb.lol (ODbL 1.0), processed by Noisefloor (noisefloor.theintelligence.company).",
+ "countries": [
+  "UA",
+  "NG",
+  "NZ",
+  "DE",
+  "BR"
+ ],
+ "files": {
+  "cell_countries.json": {
+   "url": "https://noisefloor.theintelligence.company/data/cell_countries.json",
+   "cut": "regions with a sample point in UA, NG, NZ, DE, BR"
+  },
+  "days.json": {
+   "url": "https://noisefloor.theintelligence.company/data/gnss/days.json",
+   "cut": "the recorded days only"
+  },
+  "2026-02-04.events.json": {
+   "url": "https://noisefloor.theintelligence.company/data/events/2026-02-04.json",
+   "cut": "events with a kept region; bursts, SBAS and tests left out"
+  },
+  "2026-02-04.coverage.json": {
+   "url": "https://github.com/metacog-osint/noise-floor/releases/download/pnt-data-2026-02/2026-02-04.coverage.json",
+   "cut": "kept regions only; `thin` and `listed` still count every region"
+  },
+  "2026-12-12.events.json": {
+   "url": "https://noisefloor.theintelligence.company/data/events/2026-12-12.json",
+   "cut": "events with a kept region; bursts, SBAS and tests left out"
+  },
+  "2026-12-12.coverage.json": {
+   "url": "https://github.com/metacog-osint/noise-floor/releases/download/pnt-data-2026-12/2026-12-12.coverage.json",
+   "cut": "kept regions only; `thin` and `listed` still count every region"
+  },
+  "2026-12-13.events.json": {
+   "url": "https://noisefloor.theintelligence.company/data/events/2026-12-13.json",
+   "cut": "events with a kept region; bursts, SBAS and tests left out"
+  },
+  "2026-12-13.coverage.json": {
+   "url": "https://github.com/metacog-osint/noise-floor/releases/download/pnt-data-2026-12/2026-12-13.coverage.json",
+   "cut": "kept regions only; `thin` and `listed` still count every region"
+  }
+ }
+}

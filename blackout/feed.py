@@ -10,7 +10,7 @@ from tic_doctrine.contract import UTC_RE
 from . import bgp, blackmarble, bluesky, eaglei, eia, faa, gdelt, iaea, ioda, itu, netblocks, odin, satcom, status_feeds, stop
 
 SITE = "https://blackout.theintelligence.company"
-CONTRACT_REV = "2.1"  # feed contract revision 2.1 (kit 0.6.0, 18 Nov 2026): fields added beside the old keys
+CONTRACT_REV = "2.2"  # feed contract revision 2.2: every item carries subject_id, last_change and precision_class
 
 
 def _rev21(props: dict, subject: str, start: str | None = None, end: str | None = None, precision: str | None = None,
@@ -169,6 +169,13 @@ LANGUAGE_KEY = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/lan
 # The feed licence is Blackout's `terms` in the kit's suite registry, word for word, read from the vendored kit so the
 # two can't drift. Kit 0.4.5 (13 Nov 2026) appended each new source's licence as doctrine/sources.json states it.
 LICENCE = next(p["terms"] for p in vocab.load("programs")["programs"] if p["id"] == "blackout")
+# OONI's data licence is CC BY-NC-SA 4.0: material adapted from it is shared under the same licence. snapshot.json
+# carries this beside the licence and attribution.
+OONI_DERIVED = ("The censorship rows and each outage's ooni_window in this file are Blackout's own counts and rates, "
+                "adapted from OONI (Open Observatory of Network Interference) measurements, and are shared under "
+                "Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International "
+                "(https://creativecommons.org/licenses/by-nc-sa/4.0/). OONI's data licence: "
+                "https://github.com/ooni/license/blob/master/data/LICENSE.md")
 ATTRIBUTION = ("Blackout, The Intelligence Company. Data: OONI (Open Observatory of Network Interference), CC BY-NC-SA "
                "4.0; Georgia Tech IODA, credited as the source (IODA states no data licence); provider status feeds "
                "(AWS, Google Cloud, Google Workspace, Azure, Microsoft 365, Apple, Cloudflare, Akamai, Slack, Zoom, GitHub, "
@@ -1258,6 +1265,29 @@ def _day(iso_date: str | None) -> str:
     return f"{d.day} {d:%b %Y}"
 
 
+def resolved_features(snapshot: dict) -> list[dict]:
+    """Provider incidents that ended in the last day (snapshot `provider_resolved`), built like the open items, for the
+    history log only (the kit's `caught` items). Each is valid until the time the provider says it ended; the log
+    skips any it already followed while open. None from a snapshot that isn't live."""
+    if snapshot.get("mode") != "live":
+        return []
+    generated = snapshot["generated_at"]
+    ended = {}
+    for inc in snapshot.get("provider_resolved") or []:
+        ended[(inc["feed"], str(inc["incident_id"]))] = inc
+    out = []
+    for inc in ended.values():
+        feats = _provider_features({"provider_incidents": [{**inc, "long_running": False}]}, generated,
+                                   inc["resolved_at"], "actual")
+        for ft in feats:
+            p = ft["properties"]
+            p["summary"] = p["summary"].replace(
+                "status feed lists this incident as open",
+                f"status feed lists this incident as ended at {inc['resolved_at']}", 1)
+            out.append(ft)
+    return out
+
+
 def _znpp_feature(snapshot: dict, generated: str, valid_until: str, status: str) -> list[dict]:
     """Zaporizhzhya NPP off-site power (BO-IND-13), as the IAEA's newest numbered update states it, quoted."""
     z = snapshot.get("znpp")
@@ -1603,12 +1633,14 @@ LANES = [SRC_IODA["id"], SRC_OONI["id"], SRC_RADAR["id"], SRC_RADAR_BGP["id"], S
          SRC_ODIN["id"], SRC_BLACK_MARBLE["id"], SRC_EIA["id"], SRC_CABLES["id"], *STATUS_LANES.values(),
          SRC_FAA["id"], SRC_BLUESKY["id"], SRC_GDELT["id"], SRC_NETBLOCKS["id"], SRC_SATCOM["id"]]
 # Problems that are not a source read: tips cite other programs' items, Citizen Lab only names OONI's test lists, and
-# these two are notes about one record's place, not a failed read.
+# these are notes about one record's place or, for the Earthdata token, an early warning of its expiry (an expired
+# token fails the tile reads themselves), not a failed read.
 # trends reads IODA and Radar a second time, for the 60-day series (trends.json): its failure leaves the series' own
 # fields null and says so there, and never marks the live lanes failed.
 NOT_A_LANE = ("tips", "citizenlab", "trends")
 DATA_NOTES = (("odin:odin-county", "not in the Gazetteer"), ("eia:eia-places", "has no point in eia.PLACES"),
-              ("faa", "the FAA's page says NO Advisory"), ("iaea:iaea-rss", iaea.RSS_NOTE))
+              ("faa", "the FAA's page says NO Advisory"), ("iaea:iaea-rss", iaea.RSS_NOTE),
+              ("blackmarble:earthdata-token", "the Earthdata token expires "))
 
 
 def problem_lanes(problem: dict) -> set[str] | None:
@@ -1711,9 +1743,13 @@ def build_feed(snapshot: dict) -> dict:
         corr_tips = ca.get("tips") or []
         tip_progs = {t.get("program") for t in corr_tips if t.get("program")}
         ind_lines = (2 if ca.get("affected_count", 0) >= 2 else 1) + len(tip_progs)
-        cov = 0.90 if corr_tips else 0.85
+        cov_conf = 0.90 if corr_tips else 0.85  # the confidence rule's input, not a count of readings
         alt_rej = 2 if corr_tips else 1
-        conf = _conf(ind_lines, cov, alt_rej)
+        conf = _conf(ind_lines, cov_conf, alt_rej)
+        # The kit's coverage_fraction (share of expected readings received): the lowest among the corridor
+        # countries' outages, left out when none of them carries a count.
+        read = [(o.get("coverage") or {}).get("fraction") for o in outages if o["country"] in ca.get("countries", [])]
+        read = [f for f in read if f is not None]
         prob = 0.85 if corr_tips else 0.75
         ind_id = "BO-IND-2" if ca.get("affected_count", len(ca.get("countries", []))) >= 2 else "BO-IND-5"
         srcs = [
@@ -1752,7 +1788,7 @@ def build_feed(snapshot: dict) -> dict:
             "direction": "supports",
             "indicator_state": "present",
             "method_version": METHOD,
-            "coverage_fraction": cov,
+            **({"coverage_fraction": min(read)} if read else {}),
             "probability": prob,
             "likelihood_term": likelihood.term_for(prob)["id"],
             **conf,
@@ -1967,6 +2003,12 @@ def build_feed(snapshot: dict) -> dict:
     # 8. Satellite networks' traffic drops against their weekday-matched normal (BO-IND-21): the network's own traffic.
     features += _satcom_features(snapshot, generated, valid_until, status)
     _place_and_lane(features)
+    # The run is stamped with its Worker slot and a source can be read a few minutes later; the contract does not
+    # let data_as_of be after published_at, so no item is dated later than the run that published it.
+    for f in features:
+        pr = f["properties"]
+        if pr.get("data_as_of") and pr.get("published_at") and pr["data_as_of"] > pr["published_at"]:
+            pr["data_as_of"] = pr["published_at"]
 
     return {
         "type": "FeatureCollection",

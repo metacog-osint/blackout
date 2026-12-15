@@ -342,6 +342,7 @@ class TestEia(unittest.TestCase):
                     stack.enter_context(unittest.mock.patch.object(mod, name, side_effect=OSError("down in tests")))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "ROOT", tmp))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_nights", return_value=None))
+                stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_znpp", return_value=None))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_gdelt_counts", return_value=None))
                 stack.enter_context(unittest.mock.patch.object(blackout_cli, "previous_eia_hours",
                                                                side_effect=lambda: published["doc"]))
@@ -604,6 +605,19 @@ class TestOdin(unittest.TestCase):
         self.assertIn("No licence stated by ODIN", p["sources"][0]["licence"])
         lon, lat = items[0]["geometry"]["coordinates"]
         self.assertTrue(32 < lat < 42 and -125 < lon < -114)  # inside California, weighted toward the outage
+
+    def test_data_as_of_is_never_after_published_at(self):
+        # The run's stamp is its Worker slot; a reading taken a few minutes later must not date its item after it.
+        with unittest.mock.patch.object(odin, "STATE_THRESHOLD", 10_000):
+            o, _ = odin.fetch_odin(fetch=manifest_fetch(ODIN), now=radar._t(ODIN_NOW))
+        early = "2026-11-13T14:30:00Z"
+        self.assertGreater(o["read_at"], early)
+        fc = live_feed(odin=o, generated_at=early)
+        items = [f["properties"] for f in fc["features"] if f["properties"].get("indicator_id") == "BO-IND-14"]
+        self.assertTrue(items)
+        for f in fc["features"]:
+            self.assertLessEqual(f["properties"]["data_as_of"], f["properties"]["published_at"], f["properties"]["id"])
+        self.assertEqual(lint_errors(fc), {})
 
     def test_failed_county_view_publishes_nothing(self):
         o, problems = odin.fetch_odin(fetch=manifest_fetch(ODIN, fail=("view=county",)), now=radar._t(ODIN_NOW))
@@ -924,6 +938,17 @@ class TestBlackMarble(unittest.TestCase):
         out, problems = blackmarble.fetch_blackmarble(history={}, search=lambda u: {"feed": {"entry": []}},
                                                       now=now, tok=jwt(radar._t("2026-12-20T22:31:27Z")), max_new=0)
         self.assertIn("expires 2026-12-20 22:31", problems[0]["error"])
+        warning = {"source": "blackmarble:earthdata-token", "error": problems[0]["error"]}
+        self.assertEqual(feed.problem_lanes(warning), set())  # an early warning is a data note, not a failed read
+        # Past its expiry the token is a failure in its own words, even with no night left to read (8 Dec 2026
+        # review: an expired token read "expires" and was filed as a note).
+        out, problems = blackmarble.fetch_blackmarble(history={}, search=lambda u: {"feed": {"entry": []}},
+                                                      now=radar._t("2026-12-21T00:00:00Z"),
+                                                      tok=jwt(radar._t("2026-12-20T22:31:27Z")), max_new=0)
+        self.assertIn("expired 2026-12-20 22:31", problems[0]["error"])
+        self.assertNotIn("expires", problems[0]["error"])
+        expired = {"source": "blackmarble:earthdata-token", "error": problems[0]["error"]}
+        self.assertEqual(feed.problem_lanes(expired), {feed.SRC_BLACK_MARBLE["id"]})
         out, problems = blackmarble.fetch_blackmarble(now=now, tok="")
         self.assertIsNone(out)
         self.assertIn("EARTHDATA_TOKEN is not set", problems[0]["error"])
