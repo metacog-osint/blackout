@@ -161,6 +161,7 @@ def normalize_ioda_events(raw_events: list[dict]) -> list[dict]:
             "baseline_ref": ev.get("baseline_ref"),
             "low_count": low,
             "ooni_window": ev.get("ooni_window"),  # set by collect for BO-IND-1 outages (ooni.fetch_outage_window)
+            "ooni_findings": ev.get("ooni_findings") or [],  # set by collect: OONI Findings with overlapping dates
             "ioda_score": ev.get("ioda_score"),
             "ioda_datasources": ev.get("ioda_datasources") or [],
             "duration_minutes": duration_min,

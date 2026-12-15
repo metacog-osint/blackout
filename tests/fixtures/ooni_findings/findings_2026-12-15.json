@@ -1,0 +1,48 @@
+{
+ "incidents": [
+  {
+   "id": "340845567300",
+   "title": "Gabon blocked social media",
+   "CCs": [
+    "GA"
+   ],
+   "start_time": "2026-02-18T00:00:00.000000Z",
+   "end_time": null,
+   "published": true,
+   "event_type": "incident"
+  },
+  {
+   "id": "321816829100",
+   "title": "India blocked Telegram during exams",
+   "CCs": [
+    "IN"
+   ],
+   "start_time": "2026-06-16T00:00:00.000000Z",
+   "end_time": "2026-06-23T00:00:00.000000Z",
+   "published": true,
+   "event_type": "incident"
+  },
+  {
+   "id": "96225549500",
+   "title": "Russia blocked Telegram",
+   "CCs": [
+    "RU"
+   ],
+   "start_time": "2026-03-20T00:00:00.000000Z",
+   "end_time": null,
+   "published": true,
+   "event_type": "incident"
+  },
+  {
+   "id": "393608039300",
+   "title": "Cameroon blocked social media amid post-election protests",
+   "CCs": [
+    "CM"
+   ],
+   "start_time": "2025-10-31T00:00:00.000000Z",
+   "end_time": "2025-11-05T00:00:00.000000Z",
+   "published": true,
+   "event_type": "incident"
+  }
+ ]
+}

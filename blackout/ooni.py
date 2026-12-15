@@ -179,3 +179,65 @@ def fetch_ooni_live(countries: tuple[str, ...] = ("IR", "RU", "MM", "SD", "PK", 
                 "ok_count": res.get("ok_count"),
             })
     return normalize_ooni_rows(rows), problems
+
+
+# OONI Explorer Findings: OONI's own published reports on a blocking event, each with countries and a start date (and an
+# end date once it is over). An outage whose country and dates overlap one gets a link to it as context only: the
+# Finding is OONI's report, never part of Blackout's reading of the outage, and only its title, dates and link are kept.
+# Checked 15 Dec 2026: 67 Findings, `end_time` null while ongoing, dates at 00:00 UTC.
+FINDINGS_URL = "https://api.ooni.io/api/v1/incidents/search?only_mine=false"
+FINDING_PAGE = "https://explorer.ooni.org/findings/"
+FINDINGS_MAX = 3  # per outage, newest first
+
+
+def normalize_findings(payload) -> list[dict]:
+    """The published Findings from OONI's incidents search: id, title, countries, start and end dates, link."""
+    rows = payload.get("incidents") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("OONI findings: no incidents list")
+    out = []
+    for r in rows:
+        if not isinstance(r, dict) or r.get("published") is not True:
+            continue
+        fid, title, start = str(r.get("id") or ""), (r.get("title") or "").strip(), r.get("start_time") or ""
+        ccs = [c for c in r.get("CCs") or [] if isinstance(c, str) and len(c) == 2]
+        if not (fid.isdigit() and title and len(start) >= 10 and ccs):
+            continue
+        end = r.get("end_time") or None
+        out.append({"id": fid, "title": title[:160], "countries": sorted({c.upper() for c in ccs}),
+                    "start": start[:10], "end": end[:10] if isinstance(end, str) and len(end) >= 10 else None,
+                    "url": FINDING_PAGE + fid})
+    return out
+
+
+def fetch_findings(fetch=None) -> list[dict]:
+    if fetch is None:
+        req = urllib.request.Request(FINDINGS_URL, headers={"User-Agent": "Blackout/0.1 (+https://theintelligence.company)"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            payload = json.loads(resp.read(4_000_000))
+    else:
+        payload = fetch(FINDINGS_URL)
+    return normalize_findings(payload)
+
+
+def findings_for(findings: list[dict] | None, cc: str, start: str, minutes) -> list[dict]:
+    """The Findings for `cc` whose dates overlap an outage's: the Finding's start day through its end day (still open
+    when it has none) against the outage's start through its end. Newest first, at most FINDINGS_MAX."""
+    if not findings or not cc or not start:
+        return []
+    o0 = start[:10]
+    o1 = (_hour(start) + timedelta(minutes=max(int(minutes or 0), 0))).strftime("%Y-%m-%d")
+    hits = [f for f in findings if cc.upper() in f["countries"] and f["start"] <= o1 and (f["end"] is None or f["end"] >= o0)]
+    hits.sort(key=lambda f: (f["start"], f["id"]), reverse=True)
+    return [{k: f[k] for k in ("id", "title", "start", "end", "url")} for f in hits[:FINDINGS_MAX]]
+
+
+def findings_text(links: list[dict], name: str) -> str:
+    """One sentence linking an outage to OONI's Findings, said as context, not evidence."""
+    if not links:
+        return ""
+    def one(f):
+        return f"\"{f['title']}\" (from {f['start']}" + (f", to {f['end']})" if f["end"] else ", still open)")
+    many = len(links) > 1
+    return (f" OONI has published {'Findings' if many else 'a Finding'} on {name} whose dates overlap this outage: "
+            + "; ".join(one(f) for f in links) + ". Context only: OONI's own report, not part of this reading.")

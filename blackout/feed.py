@@ -7,7 +7,7 @@ import tic_doctrine
 from tic_doctrine import CONTRACT, confidence, geo, likelihood, tips as doctrine_tips, vocab
 from tic_doctrine.contract import UTC_RE
 
-from . import bgp, blackmarble, bluesky, eaglei, eia, faa, gdelt, iaea, ioda, itu, netblocks, odin, satcom, status_feeds, stop
+from . import bgp, blackmarble, bluesky, eaglei, eia, faa, gdelt, iaea, ioda, itu, netblocks, odin, ooni, satcom, status_feeds, stop
 
 SITE = "https://blackout.theintelligence.company"
 CONTRACT_REV = "2.2"  # feed contract revision 2.2: every item carries subject_id, last_change and precision_class
@@ -1636,8 +1636,9 @@ LANES = [SRC_IODA["id"], SRC_OONI["id"], SRC_RADAR["id"], SRC_RADAR_BGP["id"], S
 # these are notes about one record's place or, for the Earthdata token, an early warning of its expiry (an expired
 # token fails the tile reads themselves), not a failed read.
 # trends reads IODA and Radar a second time, for the 60-day series (trends.json): its failure leaves the series' own
-# fields null and says so there, and never marks the live lanes failed.
-NOT_A_LANE = ("tips", "citizenlab", "trends")
+# fields null and says so there, and never marks the live lanes failed. OONI's Findings are links beside an outage,
+# context only: unread, the outages publish without them.
+NOT_A_LANE = ("tips", "citizenlab", "trends", "ooni-findings")
 DATA_NOTES = (("odin:odin-county", "not in the Gazetteer"), ("eia:eia-places", "has no point in eia.PLACES"),
               ("faa", "the FAA's page says NO Advisory"), ("iaea:iaea-rss", iaea.RSS_NOTE),
               ("blackmarble:earthdata-token", "the Earthdata token expires "))
@@ -1872,6 +1873,12 @@ def build_feed(snapshot: dict) -> dict:
         if history:  # Access Now's record of shutdowns here: context only, never part of the judgment
             summary += history
             srcs.append({**SRC_STOP, "accessed_at": generated})
+        findings = o.get("ooni_findings") or []
+        if findings:  # OONI's own published reports whose dates overlap: context only, never part of the reading
+            summary += ooni.findings_text(findings, o.get("country_name") or cc)
+            srcs += [{**SRC_OONI, "title": f"OONI Explorer Finding: {f['title']}", "url": f["url"],
+                      "source_type": "report", "descriptor": "OONI's published report on a blocking event; linked as context.",
+                      "accessed_at": generated} for f in findings]
         props = {
             "contract": CONTRACT,
             "id": f"blackout:outage:{cc.lower()}:{o['start_time'][:13]}",

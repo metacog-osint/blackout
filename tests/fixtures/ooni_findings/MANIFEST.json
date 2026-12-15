@@ -1,0 +1,8 @@
+{
+  "note": "Recorded 15 Dec 2026 from OONI's Findings search, trimmed to 4 of 67 Findings and to the fields Blackout reads (id, title, countries, start and end, published, type). OONI data and Explorer content: CC BY-NC-SA 4.0 (https://github.com/ooni/license).",
+  "whole_response": false,
+  "rows": 4,
+  "files": {
+    "findings_2026-12-15.json": "https://api.ooni.io/api/v1/incidents/search?only_mine=false"
+  }
+}
