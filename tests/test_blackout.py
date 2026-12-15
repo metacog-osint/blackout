@@ -1604,6 +1604,25 @@ class DurationTextTests(unittest.TestCase):
         self.assertNotIn("duration_minutes} min", js)
 
 
+class TestTelescopeCard(unittest.TestCase):
+    """The page counts the telescope-side event once, however many countries' darknet dipped."""
+
+    def test_the_folded_dips_count_once_and_other_outages_stay(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        js = (ROOT / "site_src" / "app.js").read_text(encoding="utf-8")
+        outages = [{"country": "SE", "single_signal": "merit-nt"}, {"country": "NL", "single_signal": "merit-nt"},
+                   {"country": "NL", "single_signal": None}, {"country": "TN", "single_signal": "merit-nt"}]
+        code = (js[js.index("function outageSplit("):js.index("function setCount(")]
+                + f"const o = {json.dumps(outages)}; const a = outageSplit(o, {{countries: ['SE', 'NL']}});"
+                + "console.log(JSON.stringify([a.count, a.folded.length, a.shown.length, outageSplit(o, null).count]));")
+        out = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True, encoding="utf-8").stdout
+        self.assertEqual(json.loads(out), [3, 2, 2, 4])
+
+
 class TestUnreadSources(unittest.TestCase):
     """A source that failed whole reads as not read, never as nothing found. On 13-14 Dec 2026 IODA timed out in 17
     runs in a row while the page said "No country meets an IODA indicator in this run"."""

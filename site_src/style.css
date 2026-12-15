@@ -87,6 +87,8 @@ body[data-tab]:not([data-tab=overview]) .as-of { margin-top: 14px; }
 .row { padding: 12px 10px; border-top: 1px solid var(--line); border-radius: 4px; }
 .rows > .row:first-child { border-top: 0; }
 .row.warn { border-left: 3px solid var(--warn); }
+.telescope summary { cursor: pointer; }
+.telescope[open] summary { margin-bottom: 6px; }
 .row.hit, .reg.hit, .feed.hit, li.hit, tr.hit { background: var(--hit); outline: 2px solid var(--hit-line); outline-offset: -2px; }
 .row-title { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 2px; }
 .row-h { margin: 0; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
