@@ -878,3 +878,5 @@
 {"city":"port-au-prince","date":"2026-12-14","mean":0.412,"clear":0.945,"pixels":9696,"product":"VJ146A2_NRT"}
 {"city":"san-juan","date":"2026-12-14","mean":4.941,"clear":0.575,"pixels":9792,"product":"VJ146A2_NRT"}
 {"city":"tripoli","date":"2026-12-14","mean":18.636,"clear":0.52,"pixels":11040,"product":"VJ146A2_NRT"}
+{"city":"khartoum","date":"2026-12-14","mean":5.781,"clear":0.977,"pixels":9600,"product":"VJ146A2_NRT"}
+{"city":"port-sudan","date":"2026-12-14","mean":1.45,"clear":0.697,"pixels":9792,"product":"VJ146A2_NRT"}
