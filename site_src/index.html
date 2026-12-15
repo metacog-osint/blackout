@@ -12,6 +12,9 @@
 <link rel="stylesheet" href="tic-shell.css">
 <link rel="stylesheet" href="tic-time.css">
 <link rel="alternate" type="application/geo+json" title="Blackout feed (GeoJSON)" href="data/feed.geojson">
+<link rel="alternate" type="application/atom+xml" title="Blackout: new items and level changes" href="feeds/feed.xml">
+<link rel="alternate" type="application/feed+json" title="Blackout: new items and level changes" href="feeds/feed.json">
+<link rel="alternate" type="application/atom+xml" title="Blackout: anomalies and warnings" href="feeds/anomalies.xml">
 <link rel="stylesheet" href="tic-nav.css">
 <link rel="stylesheet" href="tic-related.css">
 <link rel="stylesheet" href="tic-fold.css">
@@ -643,6 +646,13 @@
 
     <section class="card" aria-labelledby="m-feed-h">
       <h2 id="m-feed-h" class="card-h">Feeds</h2>
+      <p class="subscribe">Subscribe: <a href="feeds/feed.xml">every new item and level change</a> (Atom;
+        <a href="feeds/feed.json">JSON Feed</a>), <a href="feeds/anomalies.xml">anomalies and warnings only</a>, or one
+        kind: <a href="feeds/kind/outage.xml">country outages</a>, <a href="feeds/kind/ooni.xml">OONI blocking</a>,
+        <a href="feeds/kind/corridor.xml">cable corridors</a>, <a href="feeds/kind/radar-outage.xml">Cloudflare Radar
+        outages</a>, <a href="feeds/kind/provider-status.xml">provider status</a>,
+        <a href="feeds/kind/bgp-hijack.xml">BGP hijacks</a>. Every file is listed in
+        <a href="feeds/index.json">feeds/index.json</a>.</p>
       <ul class="plain">
         <li><a href="data/feed.geojson">data/feed.geojson</a>: every item as GeoJSON in the suite's
           <code>tic-feed/2</code> contract, with its doctrine fields. COP reads this.</li>
@@ -660,6 +670,7 @@
     &copy; OpenMapTiles, &copy; OpenStreetMap contributors; Natural Earth. Full credits under
     <a href="#method">Method</a>.</p>
   <nav class="tic-data" aria-label="Data and downloads"><span class="tic-data-k">Data and downloads</span>
+    <a href="feeds/feed.xml">Subscribe (Atom)</a>
     <a href="data/feed.geojson">Feed (GeoJSON)</a>
     <a href="data/snapshot.json">Snapshot (JSON)</a>
     <a href="https://github.com/metacog-osint/blackout">Source code</a></nav>
