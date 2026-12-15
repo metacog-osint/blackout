@@ -341,7 +341,7 @@ COLLECT_BUDGET_S = 780  # every source together. update.yml's job stops at 15 mi
 # every source still to come, so a slow or hung source early in the order can no longer use the time of the healthy
 # sources after it: in four runs of 26 Nov 2026 a hung IODA (ioda-asn 300 s) and EIA's 180 s deadline left FAA,
 # Bluesky, GDELT, Citizen Lab, tips, NetBlocks and trends unread or cut short.
-COLLECT_ORDER = ("ioda", "ooni-window", "ooni", "ioda-asn", "status", "radar", "radar:bgp", "satcom", "stop", "odin",
+COLLECT_ORDER = ("ioda", "ooni-window", "ooni-findings", "ooni", "ioda-asn", "status", "radar", "radar:bgp", "satcom", "stop", "odin",
                  "blackmarble", "faa", "bluesky", "gdelt", "citizenlab", "tips", "netblocks", "trends", "noisefloor")
 RESERVE_S = 10.0                      # every source but trends took 0.1-10.6 s in the runs of 25-26 Nov 2026
 RESERVES_S: dict[str, float] = {"trends": 90.0}  # trends: 12-31.5 s, reading IODA and Radar again
@@ -507,6 +507,16 @@ def collect(live: bool = False) -> dict:
                     problems += bad
                 except Exception as exc:  # none read: each outage says OONI was not read
                     problems.append({"source": "ooni", "error": f"outage window: {type(exc).__name__}: {exc}"[:200]})
+            # OONI's published Findings whose country and dates overlap an outage: a link, context only.
+            listed = [o for o in snap["outages"] if o.get("indicator_id")]
+            if listed:
+                try:
+                    found = budget.run("ooni-findings", ooni.fetch_findings)
+                    for o in listed:
+                        o["ooni_findings"] = ooni.findings_for(found, o["country"], o["start_time"],
+                                                               o.get("duration_minutes"))
+                except Exception as exc:  # context only: outages publish without the links
+                    problems.append({"source": "ooni-findings", "error": f"{type(exc).__name__}: {exc}"[:200]})
         except Exception as exc:
             ioda_error = exc
             print(f"[blackout:collect] IODA failed; no outages published: {exc}", file=sys.stderr)

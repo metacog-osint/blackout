@@ -534,6 +534,41 @@ class TestTipsAndJudgments(unittest.TestCase):
         self.assertIn("too few to read blocking", feed._ooni_window_text({"country": "XX", "country_name": "X"}, quiet))
         self.assertIn("was not read", feed._ooni_window_text({"country": "XX"}, None))
 
+    def test_findings_link_by_country_and_overlapping_dates(self):
+        payload = json.loads((ROOT / "tests" / "fixtures" / "ooni_findings" / "findings_2026-12-15.json").read_text(encoding="utf-8"))
+        found = ooni.fetch_findings(fetch=lambda url: payload)
+        self.assertEqual(len(found), 4)
+        self.assertTrue(all(f["url"].startswith("https://explorer.ooni.org/findings/") for f in found))
+        # Russia blocked Telegram from 20 Mar 2026, still open: any later Russian outage overlaps it.
+        ru = ooni.findings_for(found, "RU", "2026-12-14T22:00:00Z", 180)
+        self.assertEqual([f["title"] for f in ru], ["Russia blocked Telegram"])
+        self.assertIsNone(ru[0]["end"])
+        # India blocked Telegram 16-23 Jun 2026: an outage the day before is out, one on its last day is in.
+        self.assertEqual(ooni.findings_for(found, "IN", "2026-06-15T10:00:00Z", 60), [])
+        self.assertEqual(len(ooni.findings_for(found, "IN", "2026-06-23T10:00:00Z", 60)), 1)
+        self.assertEqual(len(ooni.findings_for(found, "IN", "2026-06-15T22:00:00Z", 180)), 1)  # runs into the 16th
+        self.assertEqual(ooni.findings_for(found, "IR", "2026-12-14T22:00:00Z", 60), [])
+        self.assertEqual(ooni.findings_for(None, "RU", "2026-12-14T22:00:00Z", 60), [])
+        with self.assertRaises(ValueError):
+            ooni.normalize_findings({"error": "x"})
+        # Unpublished drafts are never linked.
+        self.assertEqual(ooni.normalize_findings({"incidents": [{**payload["incidents"][0], "published": False}]}), [])
+
+    def test_findings_are_context_in_the_feed(self):
+        link = {"id": "96225549500", "title": "Russia blocked Telegram", "start": "2026-03-20", "end": None,
+                "url": "https://explorer.ooni.org/findings/96225549500"}
+        raw = {"mode": "live", "generated_at": "2026-11-01T12:00:00Z",
+               "raw_outages": [{**outage("RU", "2026-11-01T09:00:00Z", bgp=31.2, probing=29.0), "ooni_findings": [link]}],
+               "raw_ooni": [], "raw_tips": []}
+        fc = feed.build_feed(blackout_cli.build_snapshot(raw))
+        self.assertEqual(lint_errors(fc), {})
+        p = next(f["properties"] for f in fc["features"] if f["properties"]["id"].startswith("blackout:outage:ru"))
+        self.assertIn('"Russia blocked Telegram" (from 2026-03-20, still open)', p["summary"])
+        self.assertIn("Context only", p["summary"])
+        self.assertEqual(p["direction"], "neutral")  # a Finding never changes the reading
+        self.assertIn(link["url"], [s["url"] for s in p["sources"]])
+        self.assertEqual(feed.problem_lanes({"source": "ooni-findings", "error": "down"}), set())
+
     def test_outage_without_ooni_is_an_observation(self):
         # IODA alone can't tell a shutdown from a power or physical fault: no judgment without BO-IND-3.
         # OONI under 50 measurements doesn't meet BO-IND-3 either.

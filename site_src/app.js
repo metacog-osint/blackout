@@ -246,6 +246,18 @@ function stopLine(cc) {
     ((c.causes || []).length ? ` (stated causes: ${c.causes.join(", ").toLowerCase()})` : "") +
     `, the latest from ${c.latest_start}. Context only, not evidence about this item.`);
 }
+// OONI's published Findings whose country and dates overlap the outage (collect: ooni.findings_for). Context only.
+function findingsLine(o) {
+  const f = (o.ooni_findings || []).filter((x) => /^https:\/\/explorer\.ooni\.org\//.test(x.url || ""));
+  if (!f.length) return null;
+  const kids = ["OONI Finding" + (f.length > 1 ? "s" : "") + " with overlapping dates: "];
+  f.forEach((x, i) => {
+    if (i) kids.push("; ");
+    kids.push(ext(x.url, x.title), ` (from ${x.start}${x.end ? ` to ${x.end}` : ", still open"})`);
+  });
+  kids.push(". Context only, OONI's own report, not part of this reading.");
+  return muted(...kids);
+}
 function catName(code) {
   const t = S.snap && S.snap.testlists;
   return ((t && t.legend && t.legend[code]) || {}).name || code;
@@ -279,6 +291,7 @@ function outageRow(o) {
       related ? muted("Context (does not change the assessment): " + related) : null,
       ponLine(p),
       stopLine(o.country),
+      findingsLine(o),
       useLine(o.country),
     ], p });
 }
