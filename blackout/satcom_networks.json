@@ -13,7 +13,7 @@
    "service": "unknown",
    "constellation": null,
    "parent": null,
-   "evidence": "RIPE-NONAUTH aut-num AlAndalus-ASN, org field points to Avanti Broadband (ORG-ABL3-RIPE), imports from AS39356; AFRINIC RDAP returned 404; role unclear. Registry: https://rest.db.ripe.net/ripe/aut-num/AS37572.json",
+   "evidence": "RIPE-NONAUTH aut-num AlAndalus-ASN, org field points to Avanti Broadband (ORG-ABL3-RIPE), imports from AS39356; AFRINIC RDAP returned 404; role unclear. Registry: https://rest.db.ripe.net/ripe/aut-num/AS37572.json RIPEstat, 14 Dec 2026: announces no prefixes, so there is no routing or traffic to check it against.",
    "confidence": "unverified"
   },
   {
@@ -139,7 +139,7 @@
    "service": "TV",
    "constellation": null,
    "parent": null,
-   "evidence": "as-name DONSATTV-AS, holder name says satellite television; website not read. Registry: https://rest.db.ripe.net/ripe/aut-num/AS197287.json",
+   "evidence": "as-name DONSATTV-AS, holder name says satellite television; website not read. Registry: https://rest.db.ripe.net/ripe/aut-num/AS197287.json RIPEstat, 14 Dec 2026: announces 10 prefixes through one carrier (AS44539); no working operator site found.",
    "confidence": "unverified"
   },
   {
@@ -195,7 +195,7 @@
    "service": "corporate",
    "constellation": null,
    "parent": "EchoStar",
-   "evidence": "as-name ECHOS-3; role not determined; https://www.echostar.com. Registry: https://rdap.arin.net/registry/autnum/16535",
+   "evidence": "as-name ECHOS-3; role not determined; https://www.echostar.com. Registry: https://rdap.arin.net/registry/autnum/16535 RIPEstat, 14 Dec 2026: announces no prefixes, so there is no routing or traffic to check it against.",
    "confidence": "unverified"
   },
   {
@@ -209,8 +209,8 @@
    "service": "corporate",
    "constellation": null,
    "parent": "EchoStar",
-   "evidence": "as-name ECHOSTAR-CO; role not determined; https://www.echostar.com. Registry: https://rdap.arin.net/registry/autnum/23354",
-   "confidence": "unverified"
+   "evidence": "as-name ECHOSTAR-CO; role not determined; https://www.echostar.com. Registry: https://rdap.arin.net/registry/autnum/23354 RIPEstat, 14 Dec 2026: announces 3 prefixes through terrestrial carriers; echostar.com says nothing about this network.",
+   "confidence": "registry only"
   },
   {
    "asn": 15829,
@@ -265,8 +265,8 @@
    "service": "unknown",
    "constellation": null,
    "parent": "Eutelsat",
-   "evidence": "as-name Eutelsat, org Eutelsat Networks LLC (RU); role not determined. Registry: https://rest.db.ripe.net/ripe/aut-num/AS204276.json",
-   "confidence": "unverified"
+   "evidence": "as-name Eutelsat, org Eutelsat Networks LLC (RU); role not determined. Registry: https://rest.db.ripe.net/ripe/aut-num/AS204276.json RIPEstat, 14 Dec 2026: announces 5 prefixes through terrestrial carriers in Russia; the operator's site did not answer.",
+   "confidence": "registry only"
   },
   {
    "asn": 15757,
@@ -307,7 +307,7 @@
    "service": "unknown",
    "constellation": null,
    "parent": null,
-   "evidence": "as-name GILAT-TELECOM-LTD; https://www.gilat.com gave a bot-check redirect, so the site was not read; satellite role unconfirmed. Registry: https://rest.db.ripe.net/ripe/aut-num/AS12491.json",
+   "evidence": "as-name GILAT-TELECOM-LTD; https://www.gilat.com gave a bot-check redirect, so the site was not read; satellite role unconfirmed. Registry: https://rest.db.ripe.net/ripe/aut-num/AS12491.json RIPEstat, 14 Dec 2026: announces 229 prefixes. gilat.net refused the read (403); press reports describe satellite and fibre service, so this network's traffic is not satellite alone.",
    "confidence": "unverified"
   },
   {
@@ -391,8 +391,8 @@
    "service": "unknown",
    "constellation": "GEO",
    "parent": "Hispasat",
-   "evidence": "as-name AXESS, org Hispasat Germany GmbH; role not determined. Registry: https://rest.db.ripe.net/ripe/aut-num/AS39151.json",
-   "confidence": "unverified"
+   "evidence": "as-name AXESS, org Hispasat Germany GmbH; role not determined. Registry: https://rest.db.ripe.net/ripe/aut-num/AS39151.json RIPEstat, 14 Dec 2026: announces 14 prefixes. axessnet.com redirects to hispasat.com, read 14 Dec 2026: Hispasat's managed connectivity for companies and governments.",
+   "confidence": "confirmed"
   },
   {
    "asn": 265554,
@@ -713,7 +713,7 @@
    "service": "unknown",
    "constellation": null,
    "parent": null,
-   "evidence": "as-name IRIDIUM-RUSSIA-AS; RU LLC, no stated link to Iridium Satellite LLC; website not read. Registry: https://rest.db.ripe.net/ripe/aut-num/AS206171.json",
+   "evidence": "as-name IRIDIUM-RUSSIA-AS; RU LLC, no stated link to Iridium Satellite LLC; website not read. Registry: https://rest.db.ripe.net/ripe/aut-num/AS206171.json RIPEstat, 14 Dec 2026: announces 2 prefixes through terrestrial carriers; no working operator site found and no link to Iridium Satellite shown.",
    "confidence": "unverified"
   },
   {
@@ -727,7 +727,7 @@
    "service": "unknown",
    "constellation": null,
    "parent": null,
-   "evidence": "as-name IRIDIUM-RUSSIA-AS; RU LLC, no stated link to Iridium Satellite LLC; website not read. Registry: https://rest.db.ripe.net/ripe/aut-num/AS214336.json",
+   "evidence": "as-name IRIDIUM-RUSSIA-AS; RU LLC, no stated link to Iridium Satellite LLC; website not read. Registry: https://rest.db.ripe.net/ripe/aut-num/AS214336.json RIPEstat, 14 Dec 2026: announces no prefixes, so there is no routing or traffic to check it against.",
    "confidence": "unverified"
   },
   {
@@ -993,8 +993,8 @@
    "service": "unknown",
    "constellation": null,
    "parent": null,
-   "evidence": "RIPE descr 'ISP Satellite, Kremenchug, Poltava region, Ukraine'; name only, service not determined. Registry: https://rest.db.ripe.net/ripe/aut-num/AS21310.json",
-   "confidence": "unverified"
+   "evidence": "RIPE descr 'ISP Satellite, Kremenchug, Poltava region, Ukraine'; name only, service not determined. Registry: https://rest.db.ripe.net/ripe/aut-num/AS21310.json RIPEstat, 14 Dec 2026: announces 13 prefixes and provides transit to local broadcasters and ISPs; no satellite service shown.",
+   "confidence": "registry only"
   },
   {
    "asn": 44416,
@@ -1007,8 +1007,8 @@
    "service": "unknown",
    "constellation": null,
    "parent": null,
-   "evidence": "as-name SNSUA-AS; https://www.slav.dn.ua is a local home-internet provider (connection by town); satellite delivery not shown. Registry: https://rest.db.ripe.net/ripe/aut-num/AS44416.json",
-   "confidence": "unverified"
+   "evidence": "as-name SNSUA-AS; https://www.slav.dn.ua is a local home-internet provider (connection by town); satellite delivery not shown. Registry: https://rest.db.ripe.net/ripe/aut-num/AS44416.json RIPEstat, 14 Dec 2026: announces 10 prefixes through Ukrainian terrestrial carriers. slav.dn.ua read 14 Dec 2026: home internet by town around Sloviansk.",
+   "confidence": "confirmed"
   },
   {
    "asn": 12684,
@@ -1068,17 +1068,17 @@
   },
   {
    "asn": 12446,
-   "operator": "SES Services Romania (name only)",
+   "operator": "SES Services Romania",
    "registry_holder": "SES SERVICES ROMANIA S.R.L.",
    "registry_country": "RO",
    "registry": "RIPE",
    "registered": null,
-   "class": "not_satellite",
-   "service": "unknown",
+   "class": "satellite_operator_other",
+   "service": "corporate",
    "constellation": null,
-   "parent": null,
-   "evidence": "as-name ESS-NET-AS; RIPE 'created' is the placeholder 1970-01-01, so registered is null. Link to SES S.A. not shown; website not read. Registry: https://rest.db.ripe.net/ripe/aut-num/AS12446.json",
-   "confidence": "unverified"
+   "parent": "SES",
+   "evidence": "as-name ESS-NET-AS; RIPE 'created' is the placeholder 1970-01-01, so registered is null. Link to SES S.A. not shown; website not read. Registry: https://rest.db.ripe.net/ripe/aut-num/AS12446.json RIPEstat, 14 Dec 2026: announces 2 prefixes; its one neighbour is AS12684 (SES ASTRA S.A.), which shows the link to SES. www.ses.ro has no text to read.",
+   "confidence": "registry only"
   },
   {
    "asn": 29286,
@@ -1399,8 +1399,8 @@
    "service": "unknown",
    "constellation": null,
    "parent": null,
-   "evidence": "RIPE org address Jurja Dalmatinca 21, Vinkovci, Croatia; https://www.telesat.hr 'Telesat d.o.o. - communications'. A local company, not the satellite operator; what it sells not determined. Registry: https://rest.db.ripe.net/ripe/aut-num/AS57888.json",
-   "confidence": "unverified"
+   "evidence": "RIPE org address Jurja Dalmatinca 21, Vinkovci, Croatia; https://www.telesat.hr 'Telesat d.o.o. - communications'. A local company, not the satellite operator; what it sells not determined. Registry: https://rest.db.ripe.net/ripe/aut-num/AS57888.json RIPEstat, 14 Dec 2026: announces 16 prefixes. telesat.hr read 14 Dec 2026: telecom installation, a transmission tower and broadband in Vinkovci.",
+   "confidence": "confirmed"
   },
   {
    "asn": 63951,
