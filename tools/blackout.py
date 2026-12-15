@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
 from blackout import archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, iaea, ioda, itu, netblocks, noisefloor_context, odin, ooni, radar, satcom, status_feeds, stop, trends  # noqa: E402
 from tic_doctrine import contract, history, registers, tips as doctrine_tips  # noqa: E402
+from tic_doctrine import feeds as tic_feeds  # noqa: E402
 
 # Made-up records for building and testing the pipeline offline. Everything built from them is published with
 # status "test" and a banner on the page; `collect --live` never falls back to them.
@@ -821,15 +822,27 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
         dest = out_dir / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(text, encoding="utf-8", newline="\n")
+    # Subscribable feeds (kit 0.6.36): Atom and JSON Feed of every item, one pair for the anomalies and warnings, and
+    # one per kind of item (the second part of the item id), under site/feeds/.
+    tic_feeds.build(feed_doc, out_dir / "feeds", site=feed.SITE, title="Blackout", by=[("kind", "id:2")],
+                    views=[("anomalies", "tier", ["anomaly", "warning"])], known={"kind": list(FEED_KINDS)})
     return files
+
+
+# The kinds of item (the second part of an item id) that get a feed of their own even when none is in the feed this
+# run, so a subscription never breaks.
+FEED_KINDS = ("outage", "ooni", "corridor", "radar-outage", "radar-anomaly", "bgp-hijack", "bgp-leak",
+              "provider-status", "provider-net", "provider-concurrent", "public", "netblocks", "faa", "night-lights",
+              "us-power", "us-demand", "znpp-power", "satcom", "satcom-short", "telescope")
 
 
 def check_all(root: Path = ROOT) -> list[str]:
     errs = registers.check(root / "doctrine")
     regs = registers.ids(root / "doctrine")
     feed_path = root / "site" / "data" / "feed.geojson"
-    if not feed_path.exists():
+    if not feed_path.exists() or not (root / "site" / "feeds" / "index.json").exists():
         build_site(root)
+    errs += [f"feeds: {e}" for e in tic_feeds.check_dir(root / "site" / "feeds")]
     feed_doc = json.loads(feed_path.read_text(encoding="utf-8"))
     for feat in feed_doc.get("features", []):
         fid = (feat.get("properties") or {}).get("id", "?")
