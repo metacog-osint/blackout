@@ -724,6 +724,16 @@ function renderBanner() {
   $("as-of").replaceChildren("Data as of ", timeEl(snap.generated_at), `; ${NEXT_RUN}.`);
 }
 
+// The telescope-side event counts once. The darknet-only dips that feed.py folds into one note are one change, not
+// one outage a country: the tab badge, the tile and Today's reading use `count`, and the list shows one card.
+function outageSplit(outages, tel) {
+  const ccs = new Set(tel ? tel.countries || [] : []);
+  const isFolded = (o) => o.single_signal === "merit-nt" && ccs.has(o.country);
+  const folded = outages.filter(isFolded);
+  const shown = outages.filter((o) => !isFolded(o));
+  return { shown, folded, count: shown.length + (folded.length ? 1 : 0) };
+}
+
 function setCount(id, n, hot) {
   const el = $(id);
   el.textContent = String(n);
@@ -736,6 +746,7 @@ function renderTiles(m) {
   const judged = S.feats.filter((f) => f.properties.kind === "assessment").length;
   const drops = m.watch.filter((w) => w.indicator_id === "BO-IND-6").length;
   const ind1 = m.outages.filter((o) => o.indicator_id === "BO-IND-1").length;
+  const outs = outageSplit(m.outages, telescope()).count;
   const powerN = laneFeats("power").filter((x) => x.p.tier !== "routine").length;
   // The ZNPP on a single line is a standing state, not news, so only a new loss marks the tile: a US balancing
   // authority, state or city, or the plant without off-site power.
@@ -743,7 +754,7 @@ function renderTiles(m) {
   const routingN = laneFeats("routing").length;
   const tile = (href, k, v, note, hot) => ({ href, k, v, note, hot });
   const all = [
-    tile("#outages", "Outages (IODA)", m.outages.length, m.unread.ioda ? "not read" : m.outages.length ? `${ind1} at BO-IND-1, ${m.outages.length - ind1} single-source` : "none at an indicator", ind1 > 0),
+    tile("#outages", "Outages (IODA)", outs, m.unread.ioda ? "not read" : outs ? `${ind1} at BO-IND-1, ${outs - ind1} single-source` : "none at an indicator", ind1 > 0),
     tile(judged ? "#" + firstJudgmentKey() : "#method", "Judgments", judged, m.unread.ioda && !judged ? "not read" : "cable-corridor outages", judged > 0),
     tile("#censorship", "Censorship (OONI)", m.ooni.length, m.unread.ooni ? "not read" : "countries at or above 15%"),
     tile("#radar", "Cloudflare Radar", m.annotations.length + m.anomalies.length, m.unread.radar ? "not read" : `${m.annotations.length} outages, ${m.anomalies.length} anomalies`),
@@ -799,7 +810,7 @@ function readingGap(unread) {
 
 function renderReading(m, judged) {
   const n = (v, one, many) => (v ? [h("b", {}, fmt(v)), ` ${v === 1 ? one : many}`] : null);
-  const ioda = outageReading(m.outages.length, m.outages.filter((o) => o.indicator_id === "BO-IND-1").length);
+  const ioda = outageReading(outageSplit(m.outages, telescope()).count, m.outages.filter((o) => o.indicator_id === "BO-IND-1").length);
   const parts = [
     ioda && ioda.map((x) => (typeof x === "string" ? x : h("b", {}, x.b))),
     n(m.ooni.length, "country at or above 15% in OONI's censorship measurements", "countries at or above 15% in OONI's censorship measurements"),
@@ -877,13 +888,21 @@ function renderNow(m) {
   $("now").replaceChildren(...(items.length ? items : [h("li", { class: "empty" }, "Nothing meets an indicator in this run.", readingGap(m.unread), " ", NEXT_RUN, ".")]));
 }
 
+// One card for the telescope-side event; it opens to each country's own reading (a link to a country opens it).
+function telescopeCard(tel, folded) {
+  return h("details", { class: "row telescope" },
+    h("summary", {}, h("strong", {}, `IODA darknet signal down in ${folded.length} countries at once`), ", since ",
+      timeEl(tel.data_as_of), ". Open for each country."),
+    h("p", { class: "line muted" }, `${tel.title}. This reads as a change at the telescope's side (BO-H-1C), not lost connectivity, so it counts once.`),
+    folded.map(outageRow));
+}
+
 function renderOutages(m) {
   const live = S.snap.mode === "live";
   const tel = telescope();
-  const note = $("outage-note");
-  note.hidden = !tel;
-  note.textContent = tel ? `${tel.title}. This reads as a change at the telescope's side (BO-H-1C), so the feed lists it once; each country's reading is below.` : "";
-  $("outage-list").replaceChildren(...(m.outages.length ? m.outages.map(outageRow) : [emptyNote(
+  const { shown, folded } = outageSplit(m.outages, tel);
+  const cards = [...shown.map(outageRow), ...(folded.length ? [telescopeCard(tel, folded)] : [])];
+  $("outage-list").replaceChildren(...(cards.length ? cards : [emptyNote(
     m.unread.ioda ? "IODA could not be read this run, so Blackout can't say which countries have an outage. Cloudflare Radar and NetBlocks, below, are read separately. " :
     "No country meets an IODA indicator in this run. A country appears here when IODA lists an outage event and its BGP or active-probing signal is down 25% or more for 30 minutes or longer (BO-IND-1), or when one signal drops while BGP holds (BO-IND-4). ",
     NEXT_RUN, ".")]));
@@ -1480,7 +1499,7 @@ function render() {
   renderProviders(m);
   renderSatcom();
   renderMethod();
-  setCount("count-outages", m.outages.length + m.annotations.length + m.anomalies.length, m.outages.some((o) => o.indicator_id === "BO-IND-1"));
+  setCount("count-outages", outageSplit(m.outages, telescope()).count + m.annotations.length + m.anomalies.length, m.outages.some((o) => o.indicator_id === "BO-IND-1"));
   setCount("count-censorship", m.ooni.length, false);
   setCount("count-power", laneFeats("power").filter((x) => x.p.tier !== "routine").length, false);
   setCount("count-routing", laneFeats("routing").length, false);
