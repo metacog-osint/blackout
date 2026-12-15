@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from blackout import archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, iaea, ioda, itu, netblocks, noisefloor_context, odin, ooni, radar, satcom, status_feeds, stop, trends  # noqa: E402
+from blackout import archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, itu, netblocks, noisefloor_context, odin, ooni, radar, satcom, status_feeds, stop, trends  # noqa: E402
 from tic_doctrine import contract, history, registers, tips as doctrine_tips  # noqa: E402
 from tic_doctrine import feeds as tic_feeds  # noqa: E402
 
@@ -332,7 +332,7 @@ def build_snapshot(raw: dict | None = None) -> dict:
 
 
 SOURCE_BUDGET_S = 300   # one source's whole read: a backstop over each module's own deadline (24 Nov 2026)
-SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 90, "noisefloor": 60}  # by problem name. SATCOM: 117
+SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 90, "noisefloor": 60, "geo-fleet": 60}  # by problem name. SATCOM: 117
 #   one-series Radar requests with 429 waits; 162 s in a local live run (24 Nov 2026), and collections reached 818 s.
 #   IODA ASN watch: ten IODA requests of up to 30 s each; 5.8 s when IODA answers, its whole 300 s when IODA hangs.
 COLLECT_BUDGET_S = 780  # every source together. update.yml's job stops at 15 min; the steps after the collection took
@@ -342,7 +342,7 @@ COLLECT_BUDGET_S = 780  # every source together. update.yml's job stops at 15 mi
 # sources after it: in four runs of 26 Nov 2026 a hung IODA (ioda-asn 300 s) and EIA's 180 s deadline left FAA,
 # Bluesky, GDELT, Citizen Lab, tips, NetBlocks and trends unread or cut short.
 COLLECT_ORDER = ("ioda", "ooni-window", "ooni-findings", "ooni", "ioda-asn", "status", "radar", "radar:bgp", "satcom", "stop", "odin",
-                 "blackmarble", "faa", "bluesky", "gdelt", "citizenlab", "tips", "netblocks", "trends", "noisefloor")
+                 "blackmarble", "faa", "bluesky", "gdelt", "citizenlab", "tips", "netblocks", "trends", "noisefloor", "geo-fleet")
 RESERVE_S = 10.0                      # every source but trends took 0.1-10.6 s in the runs of 25-26 Nov 2026
 RESERVES_S: dict[str, float] = {"trends": 90.0}  # trends: 12-31.5 s, reading IODA and Radar again
 # Read beside the others from the start of the collection: each has its own host and needs nothing the others read.
@@ -465,6 +465,7 @@ def collect(live: bool = False) -> dict:
     gdelt_new = None  # the GDELT files read this run, in full, for the retention archive (never published)
     trends_doc = None  # the 60-day daily series per country (data/trends.json); live runs only
     noisefloor_doc = None  # Noisefloor's readings beside Starlink's countries (page only); live runs only
+    geo_fleet_doc = None  # Orbit's GEO region events for GEO operators' satellites (page only); live runs only
     netblocks_doc = None  # every NetBlocks post, parsed (data/netblocks.json); live runs only
     if not live:
         snap = json.loads(json.dumps(SEED_SNAPSHOT))
@@ -654,6 +655,13 @@ def collect(live: bool = False) -> dict:
             except Exception as exc:
                 print(f"[blackout:collect] Noisefloor not read; no context on the Satellite tab: {exc}", file=sys.stderr)
                 noisefloor_doc = noisefloor_context.failed(now, exc)
+        # Orbit's GEO region events for the GEO operators' satellites (page only), failures likewise in its own document.
+        try:
+            geo_fleet_doc = budget.run("geo-fleet", geo_fleet.fetch, now)
+        except Exception as exc:
+            print(f"[blackout:collect] Orbit's GEO region files not read; no fleet events on the Satellite tab: {exc}",
+                  file=sys.stderr)
+            geo_fleet_doc = geo_fleet.failed(now, exc)
         # The sources read beside the others since the start (BACKGROUND), each within its own budget.
         try:
             snap["znpp"], znpp_problems = budget.wait("iaea")
@@ -700,6 +708,11 @@ def collect(live: bool = False) -> dict:
         nf_path.write_text(_compact(noisefloor_doc), encoding="utf-8", newline="\n")
     elif nf_path.exists():
         nf_path.unlink()
+    gf_path = data_dir / geo_fleet.NAME
+    if geo_fleet_doc:
+        gf_path.write_text(_compact(geo_fleet_doc), encoding="utf-8", newline="\n")
+    elif gf_path.exists():
+        gf_path.unlink()
     nb_path = data_dir / netblocks.NAME
     nb_full = data_dir / netblocks.FULL_NAME  # local only: read by `archive-full`, never copied to site/
     if netblocks_doc:
@@ -815,6 +828,11 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
         files[f"data/{noisefloor_context.NAME}"] = nf_src.read_text(encoding="utf-8")
     elif (root / "site" / "data" / noisefloor_context.NAME).exists():
         (root / "site" / "data" / noisefloor_context.NAME).unlink()
+    gf_src = root / "data" / geo_fleet.NAME  # GEO fleets and Orbit's events, for the Satellite tab; live runs only
+    if snap.get("mode") == "live" and gf_src.exists():
+        files[f"data/{geo_fleet.NAME}"] = gf_src.read_text(encoding="utf-8")
+    elif (root / "site" / "data" / geo_fleet.NAME).exists():
+        (root / "site" / "data" / geo_fleet.NAME).unlink()
     nb_src = root / "data" / netblocks.NAME  # every NetBlocks post parsed, with its link (excerpt: recent posts only)
     if snap.get("mode") == "live" and nb_src.exists():
         files[f"data/{netblocks.NAME}"] = nb_src.read_text(encoding="utf-8")

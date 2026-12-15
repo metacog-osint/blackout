@@ -1197,6 +1197,50 @@ function renderSatNoisefloor(doc) {
   $("sat-nf-card").hidden = false;
   if (T) T.renderAll($("sat-nf-card"));
 }
+// GEO operators' satellites and Orbit's GEO region events (data/satcom-geo-fleet.json, blackout/geo_fleet.py): context
+// on this page only, never in the feed and never a cause. The card stays hidden when the file is not there.
+const GEO_REGION = { zone: "in the zone", graveyard: "in the graveyard region", below: "below the zone",
+  crossing: "crossing the zone", inclined: "inclined" };
+const GEO_WORDS = "Orbit's words: quiet, an active satellite's newest public orbit passed 7 days old; arrived, now in the zone; " +
+  "left up, from the zone to the graveyard region; left down, from the zone to below it; left, from the zone to a crossing " +
+  "or inclined orbit; returned, seen again after a gap in public orbits; new, first seen and launched within a year; " +
+  "gone, no longer near GEO in the public catalogue.";
+let geoLoading = null;
+function loadGeoFleet() {
+  geoLoading = geoLoading || getJSON("data/satcom-geo-fleet.json", true).then((doc) => {
+    if (doc && doc.format === "blackout-satcom-geo-fleet/1") renderSatGeo(doc);
+  });
+  return geoLoading;
+}
+function geoEvent(s, e) {
+  const move = e.from && e.region && e.from !== e.region ? ` (${e.from} to ${e.region})` : "";
+  return h("li", {}, ext(s.link, s.name), `: ${e.kind}${move}, `, day(e.day));
+}
+function renderSatGeo(doc) {
+  const rows = doc.fleets.map((f) => {
+    const sats = f.satellites.map((s) => h("li", {}, ext(s.link, s.name), ` ${s.region ? GEO_REGION[s.region] || s.region : "not near GEO in Orbit's newest file"}`,
+      s.note ? h("span", { class: "muted" }, `. ${s.note} (`, ext(s.source, "source"), ")") : null));
+    const events = f.satellites.flatMap((s) => s.events.map((e) => geoEvent(s, e)));
+    const out = f.left_out.length ? h("p", { class: "small muted" }, "Left out: ", f.left_out.map((x) => `${x.name} (${x.why})`).join("; "), ".") : null;
+    return tr([`geo-${f.id}`], "satcom", [
+      h("span", {}, f.operator, h("span", { class: "muted" }, ` (${plural(f.networks.length, "network")})`)),
+      h("div", {}, h("ul", { class: "plain" }, sats), out),
+      events.length ? h("ul", { class: "plain" }, events) : "None recorded",
+    ]);
+  });
+  const none = doc.no_fleet.length ? h("p", { class: "one" }, "No fleet mapped: ",
+    doc.no_fleet.map((x) => `${x.operator} (${plural(x.networks.length, "network")})`).join(", "),
+    ". They have no satellites of their own in the register.") : null;
+  const missed = doc.days && doc.days_read < doc.days ? ` ${doc.days - doc.days_read} of the ${doc.days} days could not be read.` : "";
+  $("sat-geo").replaceChildren(...(rows.length
+    ? [h("p", { class: "one" }, `Orbit's day files ${doc.first_day} to ${doc.last_day}.${missed}`),
+      table("GEO operators' satellites", ["Operator", "Satellites, region on Orbit's newest day", `Recorded by Orbit, last ${doc.days_read} days`], rows), none]
+    : [emptyNote("Orbit's GEO files could not be read this run. ", NEXT_RUN, ".")]));
+  $("sat-geo-words").textContent = GEO_WORDS;
+  $("sat-geo-credit").textContent = [doc.credit, doc.gcat_credit].filter(Boolean).join(" ");
+  $("sat-geo-card").hidden = false;
+  if (T) T.renderAll($("sat-geo-card"));
+}
 function renderSatRegister(sat) {
   const traffic = satTraffic(sat);
   const q = satState.q.trim().toLowerCase().replace(/^as/, "");
@@ -1227,7 +1271,7 @@ function renderSatcom() {
   }
   if (!satState.classes) satState.classes = new Set(sat.classes);
   renderSatNow(sat);  // no count on the tab: these are levels, not items
-  if (S.snap.mode === "live") loadNoisefloor();
+  if (S.snap.mode === "live") { loadNoisefloor(); loadGeoFleet(); }
   $("sat-classes").replaceChildren(...sat.classes.map((c) => h("label", { class: "sat-class" },
     h("input", { type: "checkbox", value: c, checked: satState.classes.has(c), onchange: (e) => {
       if (e.target.checked) satState.classes.add(c); else satState.classes.delete(c);

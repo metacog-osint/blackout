@@ -1,0 +1,362 @@
+{
+ "checked_at": "2026-12-15",
+ "method": "Satellites by NORAD number. Owner: GCAT's Owner code (J. McDowell, planet4589.org/space/gcat, CC BY 4.0), read 15 Dec 2026. Role: the source link on each satellite, an operator or manufacturer page saying it carries the operator's service. A satellite with an unclear operator or role is left out and named. Operators with no constellation in the register buy capacity on others' satellites and have no fleet mapped.",
+ "fleets": [
+  {
+   "id": "viasat",
+   "operator": "Viasat",
+   "networks": [
+    7058,
+    7155,
+    7168,
+    16491,
+    40305,
+    46536
+   ],
+   "satellites": [
+    {
+     "norad": 37843,
+     "name": "ViaSat-1",
+     "owner": "VIA",
+     "source": "https://en.wikipedia.org/wiki/ViaSat-1",
+     "note": "Source is Wikipedia; Viasat's own pages did not list it when checked"
+    },
+    {
+     "norad": 42740,
+     "name": "ViaSat-2",
+     "owner": "VIA",
+     "source": "https://www.viasat.com/about/what-we-do/satellite-fleet/viasat-2"
+    },
+    {
+     "norad": 37258,
+     "name": "KA-SAT",
+     "owner": "EUTSA",
+     "source": "https://en.wikipedia.org/wiki/KA-SAT",
+     "note": "GCAT still gives Eutelsat as owner; Viasat bought Eutelsat's share in 2021"
+    },
+    {
+     "norad": 56370,
+     "name": "ViaSat-3 F1",
+     "owner": "VIA",
+     "source": "https://www.viasat.com/about/viasat-3/"
+    },
+    {
+     "norad": 66454,
+     "name": "ViaSat-3 F2",
+     "owner": "VIA",
+     "source": "https://www.viasat.com/about/viasat-3/"
+    },
+    {
+     "norad": 68893,
+     "name": "ViaSat-3 F3",
+     "owner": "VIA",
+     "source": "https://www.viasat.com/about/viasat-3/"
+    }
+   ],
+   "left_out": [
+    {
+     "norad": 29643,
+     "name": "WildBlue 1",
+     "why": "In the graveyard region; GCAT names WildBlue as owner, and no current Viasat page lists it"
+    },
+    {
+     "norad": 28378,
+     "name": "Anik F2",
+     "why": "Telesat's satellite (GCAT owner TCAN); capacity bought on it is not a Viasat fleet"
+    }
+   ]
+  },
+  {
+   "id": "inmarsat",
+   "operator": "Inmarsat (Viasat)",
+   "networks": [
+    31515,
+    152659,
+    31753,
+    397496,
+    25222,
+    45864,
+    149166
+   ],
+   "satellites": [
+    {
+     "norad": 28628,
+     "name": "Inmarsat-4 F1",
+     "owner": "INMRL",
+     "source": "https://en.wikipedia.org/wiki/Inmarsat"
+    },
+    {
+     "norad": 28899,
+     "name": "Inmarsat-4 F2",
+     "owner": "INMRL",
+     "source": "https://en.wikipedia.org/wiki/Inmarsat"
+    },
+    {
+     "norad": 33278,
+     "name": "Inmarsat-4 F3",
+     "owner": "INMRL",
+     "source": "https://en.wikipedia.org/wiki/Inmarsat"
+    },
+    {
+     "norad": 39215,
+     "name": "Alphasat (Inmarsat-4A F4)",
+     "owner": "INMRL/ESA",
+     "source": "https://www.viasat.com/space-innovation/satellite-fleet/elera"
+    },
+    {
+     "norad": 39476,
+     "name": "Inmarsat-5 F1",
+     "owner": "INMRL",
+     "source": "https://www.viasat.com/space-innovation/satellite-fleet/global-xpress"
+    },
+    {
+     "norad": 40384,
+     "name": "Inmarsat-5 F2",
+     "owner": "INMRL",
+     "source": "https://www.viasat.com/space-innovation/satellite-fleet/global-xpress"
+    },
+    {
+     "norad": 40882,
+     "name": "Inmarsat-5 F3",
+     "owner": "INMRL",
+     "source": "https://www.viasat.com/space-innovation/satellite-fleet/global-xpress"
+    },
+    {
+     "norad": 42698,
+     "name": "Inmarsat-5 F4",
+     "owner": "INMRL",
+     "source": "https://www.viasat.com/space-innovation/satellite-fleet/global-xpress"
+    },
+    {
+     "norad": 44801,
+     "name": "Inmarsat GX5",
+     "owner": "INMRL",
+     "source": "https://www.viasat.com/space-innovation/satellite-fleet/global-xpress"
+    },
+    {
+     "norad": 50319,
+     "name": "Inmarsat-6 F1",
+     "owner": "INMRL",
+     "source": "https://www.viasat.com/space-innovation/satellite-fleet/elera"
+    }
+   ],
+   "left_out": [
+    {
+     "norad": 23839,
+     "name": "Inmarsat-3 F1",
+     "why": "Backup for maritime safety services only, by Wikipedia's account; no operator page lists the Inmarsat-3 satellites in service"
+    },
+    {
+     "norad": 24307,
+     "name": "Inmarsat-3 F2",
+     "why": "As Inmarsat-3 F1"
+    },
+    {
+     "norad": 24674,
+     "name": "Inmarsat-3 F3",
+     "why": "As Inmarsat-3 F1"
+    },
+    {
+     "norad": 25153,
+     "name": "Inmarsat-3 F5",
+     "why": "As Inmarsat-3 F1"
+    }
+   ]
+  },
+  {
+   "id": "hughes",
+   "operator": "Hughes (EchoStar)",
+   "networks": [
+    1358,
+    6621,
+    63062,
+    12440,
+    44795
+   ],
+   "satellites": [
+    {
+     "norad": 38551,
+     "name": "EchoStar 17 (Jupiter 1)",
+     "owner": "EHNS",
+     "source": "https://www.hughes.com/what-we-offer/satellite-assets/jupiter-fleet"
+    },
+    {
+     "norad": 41893,
+     "name": "EchoStar 19 (Jupiter 2)",
+     "owner": "EHNS",
+     "source": "https://www.hughes.com/what-we-offer/satellite-assets/jupiter-fleet"
+    },
+    {
+     "norad": 57479,
+     "name": "Jupiter 3 (EchoStar 24)",
+     "owner": "EHNS/ECHOC",
+     "source": "https://www.hughes.com/what-we-offer/satellite-assets/jupiter-fleet"
+    },
+    {
+     "norad": 32018,
+     "name": "Spaceway 3",
+     "owner": "HNS",
+     "source": "https://www.hughes.com/what-we-offer/satellite-assets/jupiter-fleet",
+     "note": "Still listed among Hughes' satellites; no retirement stated"
+    }
+   ],
+   "left_out": [
+    {
+     "norad": null,
+     "name": "EchoStar's other satellites",
+     "why": "GCAT owners Echostar, Dish and Echostar Mobile: television and mobile, not HughesNet"
+    }
+   ]
+  },
+  {
+   "id": "avanti",
+   "operator": "Avanti",
+   "networks": [
+    39356,
+    328306
+   ],
+   "satellites": [
+    {
+     "norad": 37237,
+     "name": "HYLAS 1",
+     "owner": "AVANTI",
+     "source": "https://www.avanti.space/technology/satellites"
+    },
+    {
+     "norad": 38741,
+     "name": "HYLAS 2",
+     "owner": "AVANTI",
+     "source": "https://www.avanti.space/technology/satellites"
+    },
+    {
+     "norad": 43272,
+     "name": "HYLAS 4",
+     "owner": "AVANTI",
+     "source": "https://www.avanti.space/technology/satellites"
+    }
+   ],
+   "left_out": []
+  },
+  {
+   "id": "skylogic",
+   "operator": "Skylogic (Eutelsat)",
+   "networks": [
+    29286,
+    201935
+   ],
+   "satellites": [
+    {
+     "norad": 45027,
+     "name": "Eutelsat Konnect",
+     "owner": "EUTSA",
+     "source": "https://en.wikipedia.org/wiki/Eutelsat_Konnect"
+    },
+    {
+     "norad": 53765,
+     "name": "Eutelsat Konnect VHTS",
+     "owner": "EUTSA",
+     "source": "https://www.eutelsat.com/system/files/2025-12/SAT_ETL_KVHTS_2P_EN.pdf"
+    }
+   ],
+   "left_out": [
+    {
+     "norad": null,
+     "name": "Eutelsat's other GEO satellites",
+     "why": "GCAT owner Eutelsat, but mainly television and data; which carry Skylogic's broadband is not stated"
+    },
+    {
+     "norad": 37258,
+     "name": "KA-SAT",
+     "why": "Listed under Viasat, which bought Eutelsat's share in 2021; Skylogic runs its network centre"
+    }
+   ]
+  },
+  {
+   "id": "ipstar",
+   "operator": "IPSTAR Australia",
+   "networks": [
+    38172,
+    45603
+   ],
+   "satellites": [
+    {
+     "norad": 28786,
+     "name": "IPSTAR 1 (Thaicom 4)",
+     "owner": "SHIN",
+     "source": "https://www.nationthailand.com/business/tech/40065358",
+     "note": "The Nation (22 Apr 2026) reported it past its engineering life and expected to leave orbit by 31 Jul 2026"
+    }
+   ],
+   "left_out": [
+    {
+     "norad": 39500,
+     "name": "Thaicom 6",
+     "why": "Thaicom's satellite; no source found that it carries IPSTAR Australia's service"
+    },
+    {
+     "norad": 41552,
+     "name": "Thaicom 8",
+     "why": "As Thaicom 6"
+    }
+   ]
+  },
+  {
+   "id": "kacific",
+   "operator": "Kacific",
+   "networks": [
+    135409
+   ],
+   "satellites": [
+    {
+     "norad": 44868,
+     "name": "JCSAT-18/Kacific-1",
+     "owner": "SKPJ/KACBS",
+     "source": "https://www.kacific.com"
+    }
+   ],
+   "left_out": []
+  }
+ ],
+ "no_fleet": [
+  {
+   "operator": "Gilat Telecom",
+   "networks": [
+    12491,
+    213837
+   ]
+  },
+  {
+   "operator": "KVH",
+   "networks": [
+    25687
+   ]
+  },
+  {
+   "operator": "Marlink",
+   "networks": [
+    24039,
+    55784,
+    44431,
+    5377,
+    209980,
+    14549,
+    22218,
+    210314,
+    9207,
+    8841,
+    44933,
+    8264
+   ]
+  },
+  {
+   "operator": "Speedcast",
+   "networks": [
+    9229,
+    38456,
+    132276,
+    47339,
+    9731
+   ]
+  }
+ ]
+}

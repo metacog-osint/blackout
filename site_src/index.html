@@ -483,6 +483,16 @@
         (<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>), processed by Noisefloor.</p>
     </section>
 
+    <section class="card" id="sat-geo-card" aria-labelledby="sat-geo-h" hidden>
+      <h2 id="sat-geo-h" class="card-h">GEO operators' satellites</h2>
+      <p class="one">For each operator above that flies its own satellites in geostationary orbit: those satellites, the
+        region each was in on <a href="https://orbit.theintelligence.company/geo.html">Orbit</a>'s newest day, and what
+        Orbit recorded for them. Shown for context; it says nothing about why traffic changed.</p>
+      <div id="sat-geo"></div>
+      <p class="small muted" id="sat-geo-words"></p>
+      <p class="small muted" id="sat-geo-credit"></p>
+    </section>
+
     <section class="card" aria-labelledby="sat-reg-h">
       <h2 id="sat-reg-h" class="card-h">Satellite networks register</h2>
       <p class="one">Every network found for a satellite operator, and the lookalikes that share a name, with what each one is. Nothing is left out: filter by class or search by name or number.</p>
@@ -601,6 +611,27 @@
         fell the day after a deadline to register terminals; Noisefloor had measured GPS interference in areas
         reaching into Ukraine on 22 of the 30 days to then, so showing it beside the drop would have explained nothing. Contains data derived from
         <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL 1.0), processed by Noisefloor.</p>
+    </section>
+
+    <section class="card" aria-labelledby="m-geo-h">
+      <h2 id="m-geo-h" class="card-h">GEO operators' satellites</h2>
+      <p>The Satellite tab lists, for each counted network whose operator flies its own satellites in geostationary
+        orbit (Viasat, Inmarsat, Hughes, Avanti, Skylogic, IPSTAR Australia and Kacific), those satellites and what
+        <a href="https://orbit.theintelligence.company">Orbit</a> recorded for them over the last 30 days. The list is
+        Blackout's own, by NORAD catalogue number and never by name, in
+        <a href="https://github.com/metacog-osint/blackout/blob/main/blackout/geo_fleet.json"><code>blackout/geo_fleet.json</code></a>:
+        each satellite carries its owner code in GCAT and a link to a page saying it carries the operator's service.
+        Owners from GCAT (J. McDowell, planet4589.org/space/gcat), CC BY 4.0. A satellite whose operator or role is unclear is left out and named. Marlink, Speedcast,
+        Gilat Telecom and KVH have no satellites of their own in the register and say "no fleet mapped"; Blackout does
+        not guess whose capacity they buy.</p>
+      <p>The regions and events are Orbit's, read from its public day files, in Orbit's words: <em>quiet</em> means an
+        active satellite's newest public orbit passed 7 days old; <em>left up</em> means it moved from the
+        geostationary zone up to the graveyard region. An event is not a retirement, failure or outage unless a cited
+        source says so, and none is a cause of anything Blackout measures. It is on this page only: not in the feed,
+        changes no item, and a missing day means nothing. Element sets: Space-Track.org, United States Space Command
+        (USSPACECOM), 18th Space Defense Squadron, redistributed under its blanket approval for basic space situational
+        awareness data. The regions and events are The Intelligence Company's reading, not reviewed or endorsed by
+        USSPACECOM. Not for operational use.</p>
     </section>
 
     <section class="card" aria-labelledby="m-trend-h">
