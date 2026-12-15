@@ -151,9 +151,11 @@ class TestDoctrineAndBuild(unittest.TestCase):
         # EAGLE-I's history really is CC BY 4.0 (its figshare record, read 13 Nov 2026; kit 0.4.7), and so is the World
         # Bank's copy of ITU's internet-use series (14 Nov 2026). Their own licence texts are the only places the words
         # may appear.
-        from blackout import eaglei, itu
+        # GCAT's satellite catalogue is CC BY 4.0 too: the GEO fleet map's owner codes (blackout/geo_fleet.py).
+        from blackout import eaglei, geo_fleet, itu
         for name, text in texts.items():
-            self.assertNotIn("CC BY 4.0", text.replace(eaglei.LICENCE, "").replace(itu.LICENCE, ""), name)
+            self.assertNotIn("CC BY 4.0", text.replace(eaglei.LICENCE, "").replace(itu.LICENCE, "")
+                             .replace(geo_fleet.GCAT_CREDIT, ""), name)
 
     def test_seed_corridor_needs_drops_within_two_hours(self):
         snap = blackout_cli.build_snapshot()

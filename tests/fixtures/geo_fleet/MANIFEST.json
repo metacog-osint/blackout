@@ -1,0 +1,25 @@
+{
+ "note": "Real Orbit GEO region day files (release geo-2026), cut: `objects` and `active` dropped, `regions` kept only for the NORAD numbers in blackout/geo_fleet.json's fleets and left-out lists; `events`, `definitions` and `counts` kept whole. Recorded 15 Dec 2026.",
+ "files": {
+  "2026-11-19.geo-region.json": {
+   "url": "https://github.com/metacog-osint/orbit/releases/download/geo-2026/2026-11-19.geo-region.json",
+   "regions_kept": 35,
+   "events": 1
+  },
+  "2026-11-20.geo-region.json": {
+   "url": "https://github.com/metacog-osint/orbit/releases/download/geo-2026/2026-11-20.geo-region.json",
+   "regions_kept": 35,
+   "events": 1
+  },
+  "2026-11-21.geo-region.json": {
+   "url": "https://github.com/metacog-osint/orbit/releases/download/geo-2026/2026-11-21.geo-region.json",
+   "regions_kept": 35,
+   "events": 1
+  },
+  "2026-12-14.geo-region.json": {
+   "url": "https://github.com/metacog-osint/orbit/releases/download/geo-2026/2026-12-14.geo-region.json",
+   "regions_kept": 35,
+   "events": 0
+  }
+ }
+}
