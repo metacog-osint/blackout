@@ -35,12 +35,18 @@ FIXTURE = json.loads((ROOT / "tests" / "fixtures" / "ioda_live_2026-11-12.json")
 
 
 def fixture_fetch(url: str) -> dict:
-    """Serve the recorded IODA responses by endpoint (events, or signals per country and datasource)."""
+    """Serve the recorded IODA responses by endpoint (events, or signals per country and datasource). A signals read
+    with no datasource gets every recorded series of the country in one list, the shape IODA answers it with
+    (checked live 16 Dec 2026: data[0] held all nine datasources' series)."""
     u = urllib.parse.urlparse(url)
     q = dict(urllib.parse.parse_qsl(u.query))
     if u.path.endswith("/outages/events"):
         return FIXTURE["responses"]["events"]
-    return FIXTURE["responses"][f"signals/{u.path.rsplit('/', 1)[-1]}/{q['datasource']}"]
+    cc = u.path.rsplit('/', 1)[-1]
+    if "datasource" in q:
+        return FIXTURE["responses"][f"signals/{cc}/{q['datasource']}"]
+    return {"data": [[s for k, v in FIXTURE["responses"].items() if k.startswith(f"signals/{cc}/")
+                      for s in v["data"][0]]]}
 
 
 def lint_errors(fc: dict) -> dict:
@@ -324,14 +330,16 @@ class TestIoda(unittest.TestCase):
                 q = dict(urllib.parse.parse_qsl(u.query))
                 if u.path.endswith("/outages/events"):
                     return {"data": events}
-                ds, t0 = q["datasource"], int(q["from"]) - int(q["from"]) % 1800
+                self.assertNotIn("datasource", q)  # one read carries every signal
+                t0 = int(q["from"]) - int(q["from"]) % 1800
 
-                def val(t):
+                def val(ds, t):
                     if ds == "merit-nt":
                         return 500.0 if t < dark0 else 70.0
                     return 300.0 if t >= cut0 and len(events) > 1 else 1000.0
                 return {"data": [[{"entityName": "Iraq", "datasource": ds, "from": t0, "step": 1800,
-                                   "values": [val(t) for t in range(t0, int(q["until"]), 1800)]}]]}
+                                   "values": [val(ds, t) for t in range(t0, int(q["until"]), 1800)]}
+                                  for ds in ("bgp", "ping-slash24", "merit-nt")]]}
             return fetch
 
         out, stats = ioda.fetch_ioda_live(fetch=fetcher([standing] + fresh), now=now)
@@ -348,6 +356,30 @@ class TestIoda(unittest.TestCase):
         iq, = out
         self.assertEqual((iq["indicator_id"], iq["single_signal"]), ("BO-IND-4", "merit-nt"))
         self.assertEqual((iq["bgp_drop_pct"], iq["darknet_drop_pct"], iq["duration_minutes"]), (0.0, 86.0, 14 * 1440))
+
+    def test_a_failed_signals_read_names_each_signal_and_publishes_nothing_for_it(self):
+        def fetch(url):
+            if urllib.parse.urlparse(url).path.endswith("/outages/events"):
+                return FIXTURE["responses"]["events"]
+            if "/country/VE" in url:
+                raise TimeoutError("The read operation timed out")
+            return fixture_fetch(url)
+        out, stats = ioda.fetch_ioda_live(fetch=fetch, now=FIXTURE["now"])
+        self.assertNotIn("VE", [o["country"] for o in out])
+        # VE has two incidents in the recording: each failed read names all three signals
+        self.assertEqual(sorted((p["country"], p["datasource"]) for p in stats["problems"]),
+                         [("VE", "bgp")] * 2 + [("VE", "merit-nt")] * 2 + [("VE", "ping-slash24")] * 2)
+        self.assertTrue(all(p["error"] == "TimeoutError: The read operation timed out" for p in stats["problems"]))
+        full, _ = ioda.fetch_ioda_live(fetch=fixture_fetch, now=FIXTURE["now"])
+        self.assertEqual(out, [o for o in full if o["country"] != "VE"])  # the other countries are unchanged
+
+    def test_no_read_starts_after_the_lanes_deadline(self):
+        with mock.patch.object(ioda, "_get_json", side_effect=AssertionError("read after the deadline")):
+            with self.assertRaisesRegex(TimeoutError, "deadline had passed"):
+                ioda._slow_get("https://example.invalid/x", deadline=0.0)
+        with mock.patch.object(ioda, "_get_json", return_value={"data": []}) as got:
+            ioda._slow_get("https://example.invalid/x")
+        self.assertEqual(got.call_args.kwargs["timeout"], ioda.TIMEOUT_S)
 
     def test_low_count_signal_never_sets_the_headline(self):
         # DR Congo, 14 Nov 2026: darknet 1.92 -> 0.31 published as an 83.8% drop while BGP moved 1.1%.

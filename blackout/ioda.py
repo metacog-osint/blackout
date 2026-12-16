@@ -7,18 +7,27 @@ Live collection (checked against the real API, 12 Nov 2026):
   2. A country's BGP, active-probing and darknet events are grouped into incidents (`incidents`): events that start
      together, and one datasource's back-to-back events. A fresh outage inside a standing event (a darknet dip open
      for two weeks, say) is its own incident, measured over its own hours.
-  3. For each incident (up to MAX_INCIDENTS a country), /v2/signals/raw/country/<cc> gives each signal's time
-     series. The drop is the median during the incident against the median of the 7 days before it, per
+  3. For each incident (up to MAX_INCIDENTS a country), one /v2/signals/raw/country/<cc> read with no datasource
+     named gives every signal's time series. The drop is the median during the incident against the median of the 7 days before it, per
      datasource, and the z-score is against that same 7-day window. Nothing is estimated when a series is
      missing. A country publishes one record: its incident that meets BO-IND-1, else a
      BGP or active-probing drop of 20% or more, else a single-signal dip (BO-IND-4).
+
+Slow answers (16 Dec 2026). From 13 Dec IODA took 28-67 s to answer a query it had not cached (a repeat answered in
+0.3 s), so every run gave up at the old 30 s timeout on the events read. A signals read with no datasource took
+43 s, as long as a one-datasource read (41 s), and carries all three signals at the same 1800 s step for an 8-day
+window; four reads sent at once all answered within 29 s. So each read now waits up to TIMEOUT_S, an incident is
+one read instead of three, and the incidents are read WORKERS at a time under DEADLINE_S. On 16 Dec 40 countries
+needed 41 incidents measured: 123 reads one after another before, 41 reads in about five rounds now.
 """
 from __future__ import annotations
 
 import json
 import statistics
+import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from tic_doctrine import geo
@@ -55,6 +64,9 @@ EPISODE_GAP_S = 3600      # so does a datasource's next event within 1 h of its 
                           # long fall as back-to-back events)
 MAX_INCIDENTS = 3         # measured per country, highest IODA score first
 MIN_INCIDENT_S = 600      # a shorter incident is not measured
+TIMEOUT_S = 90            # one read of the country lane (slow answers, module docstring); other callers keep 30 s
+WORKERS = 8               # incidents read at once
+DEADLINE_S = 260          # no signals read starts after this, nor waits past it (collector budget 300 s)
 
 
 def resolve_country(cc: str, fallback_name: str | None = None) -> tuple[str, float | None, float | None]:
@@ -265,23 +277,32 @@ def incidents(events: list[dict]) -> list[dict]:
     return [{k: v for k, v in g.items() if k != "_ends"} for g in out]
 
 
+def _slow_get(url: str, deadline: float | None = None) -> dict:
+    """_get_json with the country lane's longer timeout, cut short at `deadline` (time.monotonic())."""
+    left = TIMEOUT_S if deadline is None else min(TIMEOUT_S, deadline - time.monotonic())
+    if left < 1:
+        raise TimeoutError(f"not read: the lane's {DEADLINE_S} s deadline had passed")
+    return _get_json(url, timeout=left)
+
+
 def _measure(cc: str, g: dict, end: int, fetch, stats: dict) -> dict | None:
-    """One incident's raw record: each signal measured over [g.start, end) against the 7 days before. None when no
-    signal could be measured; a signal that could not be read is listed in stats["problems"]."""
+    """One incident's raw record: each signal measured over [g.start, end) against the 7 days before, from one
+    signals read of every datasource. None when no signal could be measured; when the read fails, each signal is
+    listed in stats["problems"] with its error."""
     rec = {"country": cc, "country_name": None, "start_time": _iso(g["start"]),
            "duration_minutes": (end - g["start"]) // 60, "ioda_score": round(g["score"], 1),
            "ioda_datasources": sorted(g["datasources"]),
            "baseline_ref": (f"median of the same hours of the {BASELINE_DAYS} days before the event, per IODA "
                             "datasource")}
     best, best_ds = None, None
+    sq = urllib.parse.urlencode({"from": g["start"] - BASELINE_DAYS * 86400, "until": end, "maxPoints": 600})
+    try:
+        series = _series(fetch(f"{API}/signals/raw/country/{cc}?{sq}"))
+    except Exception as exc:  # network, HTTP or JSON: record it and measure nothing for this incident
+        err = f"{type(exc).__name__}: {exc}"[:200]
+        stats["problems"].extend({"country": cc, "datasource": ds, "error": err} for ds in SIGNALS)
+        return None
     for ds, field in SIGNALS.items():
-        sq = urllib.parse.urlencode({"from": g["start"] - BASELINE_DAYS * 86400, "until": end,
-                                     "datasource": ds, "maxPoints": 600})
-        try:
-            series = _series(fetch(f"{API}/signals/raw/country/{cc}?{sq}"))
-        except Exception as exc:  # network, HTTP or JSON: record it and measure nothing for this signal
-            stats["problems"].append({"country": cc, "datasource": ds, "error": f"{type(exc).__name__}: {exc}"[:200]})
-            continue
         s = next((x for x in series if x.get("datasource") == ds), None)
         if s and not rec["country_name"]:
             rec["country_name"] = s.get("entityName")
@@ -318,14 +339,18 @@ def _rank(rec: dict) -> tuple | None:
     return (2, core, o["start_time"]) if core >= MIN_DROP_PCT else (0, o["drop_pct"], o["start_time"])
 
 
-def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=_get_json, now: int | None = None
+def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=None, now: int | None = None
                     ) -> tuple[list[dict], dict]:
     """Live IODA outages for the last `hours`: (normalized outages, run stats).
 
     One record per country: the incident (see `incidents`) among its BGP, active-probing and darknet events in the
     window that ranks highest once measured on the raw signals (`_rank`). Countries whose only events are Google
     traffic (gtr) are not checked. A country whose signals cannot be read is listed in stats["problems"] and left
-    out; nothing is estimated in its place."""
+    out; nothing is estimated in its place. The incidents are read WORKERS at a time; a read not started by
+    DEADLINE_S is listed as a problem, like any other read that failed."""
+    if fetch is None:
+        deadline = time.monotonic() + DEADLINE_S
+        fetch = lambda url: _slow_get(url, deadline)  # noqa: E731
     now = int(now if now is not None else datetime.now(timezone.utc).timestamp())
     frm = now - hours * 3600
     q = urllib.parse.urlencode({"from": frm, "until": now, "entityType": "country", "limit": 500})
@@ -355,21 +380,28 @@ def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=_get_json, n
     stats = {"events": len(events), "countries_with_events": len(by_cc), "countries_checked": 0,
              "incidents_measured": 0, "problems": []}
     ranked = sorted(by_cc.items(), key=lambda kv: -kv[1]["score"])[:max_countries]
-    raw = []
+    work = []  # (country, incident), countries by IODA score, each country's incidents by theirs
     for cc, c in ranked:
         found = [g for g in incidents(c["events"]) if min(g["end"], now) - g["start"] >= MIN_INCIDENT_S]
-        if not found:
-            continue
-        best, best_rank = None, None
-        for g in sorted(found, key=lambda g: -g["score"])[:MAX_INCIDENTS]:
-            rec = _measure(cc, g, min(g["end"], now), fetch, stats)
-            stats["incidents_measured"] += 1
-            rank = _rank(rec) if rec else None
-            if rank is not None and (best_rank is None or rank > best_rank):
-                best, best_rank = rec, rank
-        stats["countries_checked"] += 1
-        if best is not None:
-            raw.append(best)
+        work += [(cc, g) for g in sorted(found, key=lambda g: -g["score"])[:MAX_INCIDENTS]]
+
+    def measure(item):  # each read keeps its own problems, merged below in the order above
+        cc, g = item
+        own = {"problems": []}
+        return _measure(cc, g, min(g["end"], now), fetch, own), own["problems"]
+
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        measured = list(pool.map(measure, work))
+    best_by_cc: dict[str, list] = {}
+    for (cc, _), (rec, problems) in zip(work, measured):
+        stats["problems"] += problems
+        stats["incidents_measured"] += 1
+        best = best_by_cc.setdefault(cc, [None, None])
+        rank = _rank(rec) if rec else None
+        if rank is not None and (best[1] is None or rank > best[1]):
+            best[:] = [rec, rank]
+    stats["countries_checked"] = len(best_by_cc)
+    raw = [rec for rec, _ in best_by_cc.values() if rec is not None]
     for r in raw:  # IODA's long names ("Iran (Islamic Republic Of)"); prefer the kit's plain ones
         r["country_name"] = geo.name(r["country"]) or r["country_name"]
     return normalize_ioda_events(raw), stats
