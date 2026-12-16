@@ -69,6 +69,14 @@ WINDOW_MIN_RATE = 0.15            # BO-IND-3's rate, applied to the outage hours
 WINDOW_RISE = 2.0                 # and at least twice the same hours' rate over the 5 days before
 
 
+# The affected scope of a rise: which of OONI's site and app tests it shows in. Tests of network behaviour (dnscheck,
+# ndt and the like) name no service and are left out.
+TEST_GROUPS = {"web_connectivity": "websites", "whatsapp": "WhatsApp", "telegram": "Telegram", "signal": "Signal",
+               "facebook_messenger": "Facebook Messenger", "tor": "Tor", "torsf": "Tor", "vanilla_tor": "Tor",
+               "psiphon": "Psiphon", "openvpn": "VPNs", "riseupvpn": "VPNs"}
+TEST_MIN_MEASUREMENTS = 10  # in the outage hours, and in the same hours of the days before
+
+
 def _hour(ts: str) -> datetime:
     return datetime.strptime(ts[:13], "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
 
@@ -91,13 +99,14 @@ def outage_window(rows: list[dict], start: str, minutes: int, now: datetime | No
     for r in rows:
         ts = r.get("measurement_start_day") or ""
         if len(ts) >= 13:
-            by_hour[ts[:13]] = r
+            by_hour.setdefault(ts[:13], []).append(r)  # one row an hour, or one an hour and test
 
-    def tally(hs):
+    def tally(hs, group=None):
         m = c = a = 0
         for x in hs:
-            r = by_hour.get(x.strftime("%Y-%m-%dT%H"))
-            if r:
+            for r in by_hour.get(x.strftime("%Y-%m-%dT%H"), []):
+                if group and TEST_GROUPS.get(r.get("test_name")) != group:
+                    continue
                 m += int(r.get("measurement_count") or 0)
                 c += int(r.get("confirmed_count") or 0)
                 a += int(r.get("anomaly_count") or 0)
@@ -111,7 +120,18 @@ def outage_window(rows: list[dict], start: str, minutes: int, now: datetime | No
     expected = round(bm / WINDOW_BASE_DAYS, 1)
     rising = (m >= WINDOW_MIN_MEASUREMENTS and rate is not None and rate >= WINDOW_MIN_RATE
               and (base_rate is None or base_rate == 0 or rate >= WINDOW_RISE * base_rate))
-    return {"hours": len(hours), "from": hours[0].strftime("%Y-%m-%dT%H:00:00Z") if hours else start,
+    named = []
+    if rising:
+        for group in dict.fromkeys(TEST_GROUPS.values()):
+            gm, gc, ga = tally(hours, group)
+            hm, hc, ha = tally(base_hours, group)
+            if gm < TEST_MIN_MEASUREMENTS or hm < TEST_MIN_MEASUREMENTS:
+                continue
+            g_rate, g_base = (gc + ga) / gm, (hc + ha) / hm
+            if g_rate >= WINDOW_MIN_RATE and g_rate >= WINDOW_RISE * g_base:
+                named.append({"test": group, "measurements": gm, "rate": round(g_rate, 4),
+                              "baseline_rate": round(g_base, 4)})
+    return {"rising_tests": named, "hours": len(hours), "from": hours[0].strftime("%Y-%m-%dT%H:00:00Z") if hours else start,
             "measurements": m, "confirmed": c, "anomalies": a, "rate": rate,
             "expected_measurements": expected, "baseline_rate": base_rate, "baseline_days": WINDOW_BASE_DAYS,
             "rising_blocking": bool(rising)}
@@ -126,7 +146,7 @@ def fetch_outage_window(cc: str, start: str, minutes: int, now: datetime | None 
     since = (day0 - timedelta(days=WINDOW_BASE_DAYS)).strftime("%Y-%m-%d")
     until = (day0 + timedelta(days=2)).strftime("%Y-%m-%d")  # exclusive: the outage's day and the next
     params = urllib.parse.urlencode({"probe_cc": cc, "since": since, "until": until,
-                                     "axis_x": "measurement_start_day", "time_grain": "hour"})
+                                     "axis_x": "measurement_start_day", "axis_y": "test_name", "time_grain": "hour"})
     url = f"https://api.ooni.io/api/v1/aggregation?{params}"
     if fetch is None:
         req = urllib.request.Request(url, headers={"User-Agent": "Blackout/0.1 (+https://theintelligence.company)"})
