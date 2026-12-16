@@ -118,6 +118,9 @@ MIN_SHARE_PCT = 0.5       # a country under 0.5% of the network's requests is li
 LOCATIONS_DAYS = 7
 IODA_DAYS = 8
 WORKERS = 4
+IODA_WORKERS = 4         # IODA reads in their own pool, beside the Radar reads (another host)
+IODA_DEADLINE_S = 240    # no IODA read starts or waits past this: from 13 Dec 2026 IODA took about 43 s to answer
+                         # an uncached network read, and every one of the 30 s reads timed out (16 Dec 16:37Z run)
 
 
 def counted(doc: dict | None = None) -> list[dict]:
@@ -576,7 +579,10 @@ def fetch_traffic(now=None, radar_fetch=None, ioda_fetch=None, networks: list[di
     from . import ioda, radar
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     radar_fetch = radar_fetch or radar._get
-    ioda_fetch = ioda_fetch or ioda._get_json
+    if ioda_fetch is None:
+        import time
+        deadline = time.monotonic() + IODA_DEADLINE_S
+        ioda_fetch = lambda url: ioda._slow_get(url, deadline)  # noqa: E731
     nets = networks if networks is not None else counted()
     problems: list[dict] = []
     from datetime import timedelta
@@ -590,9 +596,9 @@ def fetch_traffic(now=None, radar_fetch=None, ioda_fetch=None, networks: list[di
     except Exception as exc:  # noqa: BLE001 - a fired reading is then `no_control`, and the lane lists the problem
         problems.append({"source": "satcom:radar", "asn": "all traffic",
                          "error": f"control: {type(exc).__name__}: {exc}"[:200]})
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool, ThreadPoolExecutor(max_workers=IODA_WORKERS) as ipool:
         r_jobs = [pool.submit(_radar_network, n, now, radar_fetch, trend_first, control) for n in nets]
-        i_jobs = {n["asn"]: pool.submit(_ioda_network, n["asn"], int(now.timestamp()), ioda_fetch)
+        i_jobs = {n["asn"]: ipool.submit(_ioda_network, n["asn"], int(now.timestamp()), ioda_fetch)
                   for n in nets if n.get("confidence") == "confirmed"}
         rows, daily = [], {}
         for n, job in zip(nets, r_jobs):

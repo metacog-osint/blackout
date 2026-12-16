@@ -348,7 +348,8 @@ COLLECT_BUDGET_S = 780  # every source together. update.yml's job stops at 15 mi
 COLLECT_ORDER = ("ioda", "ooni-window", "ooni-findings", "ooni", "ioda-asn", "status", "radar", "radar:bgp", "satcom", "stop", "odin",
                  "blackmarble", "faa", "bluesky", "gdelt", "citizenlab", "tips", "netblocks", "trends", "noisefloor", "geo-fleet")
 RESERVE_S = 10.0                      # every source but trends took 0.1-10.6 s in the runs of 25-26 Nov 2026
-RESERVES_S: dict[str, float] = {"trends": 90.0}  # trends: 12-31.5 s, reading IODA and Radar again
+RESERVES_S: dict[str, float] = {"trends": 120.0}  # trends: 12-31.5 s, reading IODA and Radar again; IODA's read
+#                                                    may now wait up to ioda.TIMEOUT_S (90 s) when IODA is slow
 # Read beside the others from the start of the collection: each has its own host and needs nothing the others read.
 # EIA-930 ran to its 180 s deadline in every run of 26 Nov 2026; the IAEA's Wayback reads took 17-60 s.
 BACKGROUND = ("eia", "iaea")
