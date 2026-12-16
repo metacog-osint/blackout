@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from blackout import archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, itu, netblocks, noisefloor_context, odin, ooni, quarters, radar, satcom, status_feeds, stop, trends  # noqa: E402
+from blackout import acknowledged, archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, itu, netblocks, noisefloor_context, odin, ooni, quarters, radar, satcom, status_feeds, stop, trends  # noqa: E402
 from tic_doctrine import contract, history, registers, tips as doctrine_tips  # noqa: E402
 from tic_doctrine import feeds as tic_feeds  # noqa: E402
 
@@ -275,6 +275,9 @@ def build_snapshot(raw: dict | None = None) -> dict:
     outages = raw["outages"] if "outages" in raw else ioda.normalize_ioda_events(raw.get("raw_outages", []))
     for o in outages:
         o["related_tips"] = cables.related_tips(o, raw_tips)
+    orders = raw["orders"] if "orders" in raw else acknowledged.load()
+    for o in outages:
+        o["acknowledged"] = acknowledged.orders_for(orders, o["country"], o["start_time"], o.get("duration_minutes"))
     censorship = ooni.normalize_ooni_rows(raw.get("raw_ooni", []))
     corridor_alerts = cables.correlate_cable_corridors(outages, tips=raw_tips)
     tips_out = []

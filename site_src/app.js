@@ -258,6 +258,18 @@ function findingsLine(o) {
   kids.push(". Context only, OONI's own report, not part of this reading.");
   return muted(...kids);
 }
+// Government orders on Blackout's own register whose dates overlap the outage (acknowledged.py). Context only.
+function ackLine(o) {
+  const a = (o.acknowledged || []).filter((x) => /^https:\/\//.test(x.url || ""));
+  if (!a.length) return null;
+  const kids = [h("strong", {}, "Acknowledged"), ": government order" + (a.length > 1 ? "s" : "") + " covering these dates: "];
+  a.forEach((x, i) => {
+    if (i) kids.push("; ");
+    kids.push(ext(x.url, x.title), ` (issued ${x.issued})`);
+  });
+  kids.push(". Context only; an order does not by itself show that it caused this drop.");
+  return muted(...kids);
+}
 function catName(code) {
   const t = S.snap && S.snap.testlists;
   return ((t && t.legend && t.legend[code]) || {}).name || code;
@@ -291,6 +303,7 @@ function outageRow(o) {
       related ? muted("Context (does not change the assessment): " + related) : null,
       ponLine(p),
       stopLine(o.country),
+      ackLine(o),
       findingsLine(o),
       useLine(o.country),
     ], p });

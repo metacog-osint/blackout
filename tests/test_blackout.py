@@ -24,7 +24,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from blackout import asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eia, faa, feed, gdelt, iaea, ioda, odin, ooni, radar, status_feeds, stop  # noqa: E402
+from blackout import acknowledged, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eia, faa, feed, gdelt, iaea, ioda, odin, ooni, radar, status_feeds, stop  # noqa: E402
 from tic_doctrine import contract, registers  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("blackout_cli", ROOT / "tools" / "blackout.py")
@@ -554,6 +554,22 @@ class TestTipsAndJudgments(unittest.TestCase):
         text = feed._ooni_window_text({"country": "XX", "country_name": "X"}, w)
         self.assertIn("the rise shows in websites (50.0% of 60, 5.0% before); Telegram (75.0% of 12", text)
         self.assertNotIn("WhatsApp", text)
+
+    def test_acknowledged_needs_a_registered_order_for_the_country_and_dates(self):
+        order = {"country": "IR", "title": "Made-up test order", "url": "https://example.gov/order",
+                 "issued": "2026-10-31", "start": "2026-11-01", "end": None}
+        over = {**order, "title": "Made-up ended order", "end": "2026-10-31", "start": "2026-10-01"}
+        raw = {"mode": "live", "generated_at": "2026-11-01T12:00:00Z", "raw_ooni": [], "raw_tips": [],
+               "raw_outages": [outage("IR", "2026-11-01T09:00:00Z", bgp=31.2, probing=29.0)],
+               "orders": [order, over, {**order, "country": "IQ"}]}
+        snap = blackout_cli.build_snapshot(raw)
+        self.assertEqual([x["title"] for x in snap["outages"][0]["acknowledged"]], ["Made-up test order"])
+        fc = feed.build_feed(snap)
+        self.assertEqual(lint_errors(fc), {})
+        ir = next(f["properties"] for f in fc["features"] if f["properties"]["id"].startswith("blackout:outage:ir"))
+        self.assertIn("Acknowledged: a government order", ir["summary"])
+        self.assertEqual(ir["direction"], "neutral")  # the mark changes no judgment
+        self.assertEqual(acknowledged.load(), [])  # the committed register parses
 
     def test_findings_link_by_country_and_overlapping_dates(self):
         payload = json.loads((ROOT / "tests" / "fixtures" / "ooni_findings" / "findings_2026-12-15.json").read_text(encoding="utf-8"))

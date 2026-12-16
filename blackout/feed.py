@@ -7,7 +7,7 @@ import tic_doctrine
 from tic_doctrine import CONTRACT, confidence, geo, likelihood, tips as doctrine_tips, vocab
 from tic_doctrine.contract import UTC_RE
 
-from . import bgp, blackmarble, bluesky, eaglei, eia, faa, gdelt, iaea, ioda, itu, netblocks, odin, ooni, satcom, status_feeds, stop
+from . import acknowledged, bgp, blackmarble, bluesky, eaglei, eia, faa, gdelt, iaea, ioda, itu, netblocks, odin, ooni, satcom, status_feeds, stop
 
 SITE = "https://blackout.theintelligence.company"
 CONTRACT_REV = "2.2"  # feed contract revision 2.2: every item carries subject_id, last_change and precision_class
@@ -1878,6 +1878,7 @@ def build_feed(snapshot: dict) -> dict:
         if history:  # Access Now's record of shutdowns here: context only, never part of the judgment
             summary += history
             srcs.append({**SRC_STOP, "accessed_at": generated})
+        summary += acknowledged.text(o.get("acknowledged") or [])  # a hand-kept register: context only
         findings = o.get("ooni_findings") or []
         if findings:  # OONI's own published reports whose dates overlap: context only, never part of the reading
             summary += ooni.findings_text(findings, o.get("country_name") or cc)
