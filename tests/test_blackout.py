@@ -82,6 +82,12 @@ class _FakeResp:
 
 
 class TestDoctrineAndBuild(unittest.TestCase):
+    def test_the_method_page_and_the_site_footer_name_the_feed_method_version(self):
+        method = (ROOT / "doctrine" / "method.md").read_text(encoding="utf-8")
+        self.assertEqual(method.splitlines()[0], f"# Blackout Method (`{feed.METHOD}`)")
+        page = (ROOT / "site_src" / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f"<code>{feed.METHOD}</code>", page)
+
     def test_doctrine_registers_pass(self):
         self.assertEqual(registers.check(ROOT / "doctrine"), [])
 

@@ -1,25 +1,173 @@
-# Blackout Method (`blackout-1.0`)
+# Blackout Method (`blackout-1.1`)
 
 ## Purpose
-Blackout monitors global internet connectivity, BGP routing stability, application-layer censorship, and submarine cable corridor resilience.
 
-## Signal Families & Independence Groups
-1. **Control-Plane Routing (`ioda-gatech` BGP)**: Fraction of announced IPv4/IPv6 prefixes visible across RouteViews and RIPE RIS collectors compared against a 7-day rolling baseline.
-2. **Data-Plane Active Probing (`ioda-gatech` Ping-Slash24)**: Responsive `/24` networks from Trinocular active probing.
-3. **Application-Layer Censorship (`ooni`)**: Daily ratio of `confirmed_count + anomaly_count` to `measurement_count` across Web Connectivity, Telegram, Signal, WhatsApp, and Tor/Psiphon tests.
-4. **Physical Submarine Cable Corridors (`telegeography`)**: Maps coastal landing stations and shared multi-country chokepoints (Red Sea / Bab el-Mandeb, Baltic Sea, Taiwan Strait, West Africa / WACS-ACE).
-5. **Provider networks (`ioda-gatech`, ASN level)**: IODA BGP and active probing on a fixed watch list of provider networks (Starlink AS14593, Amazon AS16509, Microsoft AS8075, Google AS15169 and AS396982). Median during the window against the median of the 7 days before it; the window is IODA's own outage events on the network, else the longest run of points >=5% low in the last 24 h, else the last 3 h (`BO-IND-6`, >=5% over >=30 min).
-6. **Provider status feeds (`aws`, `google`, `microsoft`, `starlink-statuspage`)**: the incidents each provider lists as open on its own status page (`BO-IND-7`). They are what the provider reports, published as observations with the provider as source; Blackout never assesses a cause from them. An empty feed is not proof a provider is up (`BO-ASM-4`).
+Blackout watches internet connectivity, routing, censorship, submarine cable corridors, provider and satellite
+networks, US power and ground stops, and reports that a service is down. Nearly all of what it publishes is a
+measurement or a named source's report. It makes one kind of judgment. Each feed item says which it is (`kind`) and
+carries the method version (`method_version`).
 
-## Confidence & Alternative Hypotheses
-Every warning item (`tier: "warning"` or `"alert"`) evaluates three competing hypotheses:
-- **State-ordered shutdown / curfew** (`BO-H-1A`): BGP or active-probing drop accompanied by OONI blocking surge or mobile ASN targeting.
-- **Physical cable or power-grid fault** (`BO-H-2A` / `BO-H-1B`): Multi-country shared cable corridor drop or co-occurrence with `Elements` seismic / `Wake` maritime tips.
-- **Collector artefact or upstream transit reroute** (`BO-H-1C` / `BO-H-2C`): Single-collector or darknet-only fluctuation without corroborating BGP/probing loss.
+## What the feed publishes
+
+| Item | `kind` | Indicators |
+|---|---|---|
+| Cable-corridor outage | **assessment** (tier `warning`), the one judgment | `BO-IND-2`, `BO-IND-5` |
+| Country outage (IODA) | observation | `BO-IND-1`, `BO-IND-4` |
+| Country censorship rate (OONI) | observation | `BO-IND-3` |
+| Cloudflare Radar outages and verified traffic anomalies | observation | `BO-IND-9`, `BO-IND-10` |
+| BGP hijacks and route leaks | observation | `BO-IND-11`, `BO-IND-12` |
+| Provider networks, provider status feeds, onsets close together | observation | `BO-IND-6`, `BO-IND-7`, `BO-IND-8` |
+| Satellite network traffic | observation | `BO-IND-21`, `BO-IND-22` |
+| Power: Zaporizhzhya, US states, city night lights, US demand | observation | `BO-IND-13` to `BO-IND-16` |
+| US ground stops (FAA) | observation | `BO-IND-17` |
+| Public posts, news headlines and NetBlocks reports | observation | `BO-IND-18`, `BO-IND-19`, `BO-IND-20` |
+
+Only the corridor assessment carries a probability, an ICD 203 likelihood term and a confidence. On an observation,
+`hypothesis_id` and `direction` say which explanation the reading bears on. They do not say it is true. Tier `anomaly`
+marks a reading that stands out or a fresh report, and `routine` marks standing conditions and fixed publishing lines.
+
+## Country outages
+
+IODA's three signals are routed address space (BGP), `/24` blocks answering active probes, and unsolicited traffic
+reaching a network telescope (darknet). All three are one source (`ioda-gatech`).
+
+- Each run reads IODA's outage events of the last 24 hours for up to 40 countries, highest IODA score first, and
+  measures up to 3 incidents in each (events that start together or run back to back; incidents under 10 minutes are
+  not measured). A country gets one record.
+- A drop is the median during the incident against the median of the same hours of the 7 days before (an incident of
+  24 hours or more uses every point), signal by signal. A signal whose baseline median is under 20 is left out and
+  named. A signal that was not read stays unread; nothing is borrowed from another.
+- **`BO-IND-1`** (tier `anomaly`): BGP down 25% or more, or active probing down 25% or more while BGP did not hold
+  within 5%, for at least 30 minutes. Darknet alone never counts.
+- **`BO-IND-4`** (`routine`, "single-signal dip"): BGP within 5% while active probing or darknet is down 25% or more.
+  It supports a measurement artefact (`BO-H-1C`). Darknet-only dips open in three or more countries at one moment are
+  listed once, as a change on the telescope's side.
+- Drops between 20% and 25% are not published alone. They are kept for the corridor check.
+
+### What OONI adds
+
+For up to 10 `BO-IND-1` outages a run, OONI is read in the country's own outage hours (up to 24) and compared with the
+same hours of the 5 days before. Blocking rose when the outage hours hold at least 50 measurements, at least 15% of
+them are confirmed blocks or anomalies, and that rate is at least twice the earlier one.
+
+- **Blocking rose:** `BO-H-1A`, direction `supports`, which supports a shutdown. The site and app tests that rose the
+  same way are named. There is no probability until Verdict has scored this reading.
+- **Otherwise:** direction `neutral`. The item says whether OONI was not read, had too few measurements or showed no
+  rise. A drop alone does not tell a shutdown from a power or physical fault (`BO-H-1B`).
+- **In a flagged cable corridor:** `BO-H-2A`; the item points to the corridor assessment.
+
+### Context on an outage
+
+These are added beside the measurement and change neither its tier, direction nor any judgment: a note when the
+headline signal returned under 90% of the expected readings; the z-score; what IODA, Cloudflare Radar and NetBlocks
+each have for the country within 24 hours; percent of normal; the ITU count of people online (an upper bound, not
+users affected); Access Now's shutdown history; OONI's published Findings with overlapping dates; and government
+orders on Blackout's own register (`blackout/acknowledged.json`) covering those dates.
+
+## Cable corridors
+
+Five hand-compiled corridors, checked against TeleGeography's public map (no TeleGeography data is copied): Red Sea /
+Bab el-Mandeb, Baltic Sea / Gulf of Finland, Taiwan and Luzon Straits, Eastern Mediterranean / Levant, and West Africa.
+An assessment is published when:
+
+- BGP or active probing drops 20% or more in two or more of a corridor's countries, starting within 2 hours of each
+  other (`BO-IND-2`), or
+- one such country coincides with an Elements or Wake item whose own position is within 50 km of one of the corridor's
+  landing stations or chokepoint (`BO-IND-5`).
+
+Darknet never counts, and single-signal dips are left out. The assessment supports a physical cable fault (`BO-H-2A`)
+at probability 0.75, or 0.85 with such an item nearby. Confidence is separate and follows the doctrine kit's rules.
+The item names the other explanation, independent shutdowns in neighbouring states, and how to tell them apart: a rise
+in OONI blocking before the drop, or a published order.
+
+## Censorship
+
+For Iran, Russia, Myanmar, Sudan, Pakistan and Venezuela, confirmed blocks plus anomalies over all OONI measurements
+in 7 days. A rate of 15% or more over at least 50 measurements (`BO-IND-3`) is listed as a `routine` observation that
+supports `BO-H-1A` as a standing condition. It says nothing about any one outage, and is left out when that country's
+outage already shows blocking rising.
+
+## Cloudflare Radar and routing
+
+Radar's annotated outages and verified traffic anomalies are listed while ongoing or ended within 72 hours. The cause
+Cloudflare states sets the hypothesis: government-directed supports `BO-H-1A`; power outage or military action,
+`BO-H-1B`; cable cut, `BO-H-2A`. Any other stated cause counts against a shutdown (`refutes` `BO-H-1A`). No cause, an
+unknown cause and a verified anomaly are `neutral`. Blackout does not assess the cause.
+
+Origin hijacks are listed at Cloudflare confidence 8 or above seen by 25 or more route-collector peers, and leaks at
+100 or more prefixes seen by 25 or more peers. Intent is not assessed.
 
 ## Provider watch (`BO-WP-3`)
-Everything here is published as an observation (direction `neutral`, no probability). The hypotheses say what would tell the cases apart:
-- **Network-level outage at the provider** (`BO-H-3A`): a `BO-IND-6` drop on its network, usually with an incident on its own feed.
-- **Service or application outage without network loss** (`BO-H-3B`): a `BO-IND-7` incident with the provider's network flat on IODA (the 12 Nov 2026 Microsoft 365 / Exchange Online outage, internal cause, is this case).
-- **Concurrent outages at several providers** (`BO-H-3C`): `BO-IND-8`, onsets at two or more providers within 2 h. Onsets this close don't by themselves show a shared cause or a cascade.
-- **Measurement artefact or unsupported claim** (`BO-H-3D`): an IODA drop with no incident at the provider and no drop at the others.
+
+Everything here is an observation with direction `neutral`.
+
+- **Networks** (`BO-IND-6`): IODA BGP and active probing on Starlink AS14593, Amazon AS16509, Microsoft AS8075, and
+  Google AS15169 and AS396982; 5% or more under the median of the 7 days before for at least 30 minutes. The window is
+  IODA's own outage events on the network, else the longest run of points 5% or more low in the last 24 hours, else the
+  last 3 hours.
+- **Status feeds** (`BO-IND-7`): incidents a provider lists as open (AWS, Google Cloud, Google Workspace, Azure,
+  Microsoft 365, Apple, Cloudflare, Akamai, Zoom, Slack, Starlink, GitHub, Viasat MSS). An incident with no update in
+  14 days is listed as long-running, at `routine`.
+- **Onsets close together** (`BO-IND-8`): two or more providers within 2 hours. That does not by itself show a shared
+  cause or a cascade.
+
+The hypotheses say what would tell the cases apart: a network outage at the provider (`BO-H-3A`); a service outage
+with the network still reachable (`BO-H-3B`); concurrent outages at several providers (`BO-H-3C`); and a measurement
+artefact or unsupported claim (`BO-H-3D`).
+
+**Satellite traffic.** A network's request volume on Cloudflare Radar under 70% of its normal for the same weekday and
+hours on two runs in a row (`BO-IND-21`), or Starlink worldwide under 60% of an hour's normal (`BO-IND-22`). It is the
+network's traffic, not its users, and is not called an outage.
+
+## Power, ground stops and reports
+
+- **Zaporizhzhya** (`BO-IND-13`): the IAEA's newest numbered update says the plant has no off-site power or a single
+  line. Quoted.
+- **US states** (`BO-IND-14`): more than 50,000 meters out among the utilities reporting to ODIN.
+- **City night lights** (`BO-IND-15`): a watched city's newest clear night (NASA Black Marble) 40% or more below the
+  median of its clear nights in the 14 before.
+- **US demand** (`BO-IND-16`): a balancing authority's demand 25% or more below what its day-ahead forecast usually
+  implies for 3 hours in a row (EIA-930).
+- **Ground stops** (`BO-IND-17`): FAA stops for every airport, for a whole airline, at a carrier's request at two or
+  more airports, or with an equipment or communications outage as the condition.
+- **Public posts** (`BO-IND-18`): at least 30 Bluesky posts in 6 hours naming a watched US service with "down" or
+  "outage", and at least 5 times its usual. Counts only.
+- **News headlines** (`BO-IND-19`): at least 5 headlines from 3 outlets in 6 hours (GDELT), and at least 5 times usual.
+- **NetBlocks** (`BO-IND-20`): its posts of the last 72 hours, quoted and linked.
+
+Public and press reports are not outages Blackout measured, and the company has not confirmed them.
+
+## Gaps and no data
+
+- A source that fails on a run publishes no items on that run. Blackout does not keep the last ones or fill them in.
+  The failure is listed under `collection.problems` in `data/snapshot.json`, the page shows "Incomplete collection",
+  and the feed's `health` marks that source `failing` with its last success. A partial failure (one network, one status
+  feed) marks it too. **An item that disappears while its source is failing has not been shown to have ended.**
+- **IODA unread:** no country outages and no corridor check. They are unknown, not zero.
+- **OONI unread:** no censorship rate, and an outage item says OONI was not read and stays `neutral`. It never reads as
+  "no blocking". Under 50 measurements is too few to read.
+- **Provider status feed unread:** its items are missing. A feed that was read and is empty means the provider lists
+  nothing, not that it is up (`BO-ASM-4`).
+- **Cloudflare Radar unread:** no Radar items. A satellite reading whose all-traffic control cannot be read is not
+  flagged.
+- **Elements or Wake items unread:** `BO-IND-5` cannot be met.
+- Some readings already made are carried between runs to avoid reading them again (night lights, EIA-930 hours, GDELT
+  counts). `data/trends.json` and `data/netblocks.json` keep their last copy, marked stale, when not rebuilt. The page,
+  not the feed, shows the last IAEA reading with its date.
+- A live run never falls back to test data, and a feed that is not live is not deployed.
+
+## Known limits
+
+- A drop in IODA does not say why.
+- IODA's signals measure routed addresses, responding blocks and unsolicited traffic, not people. Throttling, a
+  platform block or a mobile-only cut can leave all three unchanged.
+- Outages are measured by country. A cut confined to one city or district may not move its country's signal.
+- OONI relies on volunteers' probes: they are few in some countries, and none upload during a total cut (`BO-ASM-3`,
+  strained).
+- The shutdown reading has not been scored by Verdict, and the corridor probabilities are fixed values that have not
+  been calibrated.
+- Corridor membership is by country, so two unrelated faults in two countries of one corridor within 2 hours look like
+  one cut. A fault far along a cable can fall outside the 50 km check.
+- Radar, NetBlocks, provider, public and press items are what those sources say. Providers post late or not at all.
+- ODIN counts only the utilities that report to it. Night lights need clear skies. Satellite traffic is only what
+  reaches Cloudflare, and the 60% line of `BO-IND-22` was chosen on the same five events it was tested on.
