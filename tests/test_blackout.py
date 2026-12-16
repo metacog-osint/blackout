@@ -1782,6 +1782,34 @@ class TestUnreadSources(unittest.TestCase):
         self.assertFalse(any(got["u"].values()))
         self.assertEqual(got["gap"], "")
 
+    def power_problems(self, snap: dict) -> list:
+        """powerProblems from app.js under node, with the page helpers it calls stubbed to plain text."""
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        js = (ROOT / "site_src" / "app.js").read_text(encoding="utf-8")
+        code = ("const muted = (...k) => k.join(''); const timeEl = (t) => `<${t}>`;"
+                + js[js.index("function plainError("):js.index("\n}\n", js.index("function plainError(")) + 3]
+                + js[js.index("const LONG_UNREAD_MS"):js.index("function plainError(")]
+                + f"const S = {{snap: {json.dumps(snap)}}};"
+                + "console.log(JSON.stringify(['odin', 'eia'].map(powerProblems)));")
+        return json.loads(subprocess.run([node, "-e", code], capture_output=True, text=True, check=True,
+                                         encoding="utf-8").stdout)
+
+    def test_a_power_source_down_for_days_says_since_when(self):
+        err = {"source": "odin:odin-county", "error": "HTTPError: HTTP Error 404: Not Found"}
+        long_gone = {"mode": "live", "generated_at": "2026-12-16T16:37:15Z",
+                     "collection": {"problems": [err], "last_ok": {"odin-ornl": "2026-12-11T17:45:51Z"}}}
+        odin, eia = self.power_problems(long_gone)
+        self.assertEqual(odin, ["Not read since <2026-12-11T17:45:51Z>: the source answered with an error (HTTP 404). "
+                                "Until it answers again, what it would show is unknown, not zero."])
+        self.assertEqual(eia, [])  # no problem on that lane: nothing said
+        one_run = {**long_gone, "collection": {"problems": [err], "last_ok": {"odin-ornl": "2026-12-16T13:45:00Z"}}}
+        self.assertEqual(self.power_problems(one_run)[0],
+                         ["Not read this run: the source answered with an error (HTTP 404)."])
+
     def test_a_seed_build_claims_no_failed_read(self):
         self.assertEqual(self.run_js({"mode": "seed"}), {"u": {}, "gap": ""})
 
