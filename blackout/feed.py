@@ -315,6 +315,11 @@ def _ooni_window_text(o: dict, win: dict | None) -> str:
             f"({win['confirmed']} confirmed), against {base} in the same hours of the {win['baseline_days']} days "
             "before.")
     if win.get("rising_blocking"):
+        tests = win.get("rising_tests")
+        if tests:
+            head += (" By test, the rise shows in " + "; ".join(
+                f"{t['test']} ({round(t['rate'] * 100, 1)}% of {t['measurements']}, {round(t['baseline_rate'] * 100, 1)}% before)"
+                for t in tests) + ". A test not named here may still be affected.")
         return head + (" Blocking rose with the outage, which supports a shutdown (BO-H-1A). Blackout puts no "
                        "probability on it until Verdict has scored this reading.")
     return head + (" Blocking did not rise with the outage (BO-IND-3's line and twice the usual rate), so the drop alone doesn't tell a shutdown (BO-H-1A) from "

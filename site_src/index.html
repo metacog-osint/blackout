@@ -142,7 +142,9 @@
           <code>BO-IND-1</code> outage Blackout reads OONI in that country for the outage's own hours, against the same
           hours of the 5 days before: when blocking reaches <code>BO-IND-3</code>'s line in those hours and at least
           doubles, the item supports a shutdown (<code>BO-H-1A</code>), still with no probability until Verdict has
-          scored the rule. Otherwise a drop fits a power or physical fault as well, and the item says what OONI
+          scored the rule. When blocking rose, the item also names the OONI site and app tests (websites, messaging
+          apps, Tor, Psiphon, VPNs) that rose the same way on their own, each with at least 10 measurements; a test
+          not named may still be affected. Otherwise a drop fits a power or physical fault as well, and the item says what OONI
           showed, including when it was not read.
           IODA's own event score is a magnitude, never a percentage. A signal that can't be read is shown as not
           measured; nothing is filled in from another signal.</p>

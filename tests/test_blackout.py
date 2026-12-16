@@ -536,6 +536,25 @@ class TestTipsAndJudgments(unittest.TestCase):
         self.assertIn("too few to read blocking", feed._ooni_window_text({"country": "XX", "country_name": "X"}, quiet))
         self.assertIn("was not read", feed._ooni_window_text({"country": "XX"}, None))
 
+    def test_outage_window_names_the_tests_that_rose(self):
+        def row(ts, test, m, a=0):
+            return {"measurement_start_day": ts, "test_name": test, "measurement_count": m, "confirmed_count": 0,
+                    "anomaly_count": a}
+        rows = []
+        for d in range(27, 32):
+            t = f"2026-10-{d:02d}T09:00:00Z"
+            rows += [row(t, "web_connectivity", 40, 2), row(t, "telegram", 4), row(t, "whatsapp", 4)]
+        t = "2026-11-01T09:00:00Z"
+        rows += [row(t, "web_connectivity", 60, 30), row(t, "telegram", 12, 9), row(t, "whatsapp", 9, 9),
+                 row(t, "ndt", 20, 20)]
+        w = ooni.outage_window(rows, "2026-11-01T09:10:00Z", 50)
+        self.assertEqual(w["measurements"], 101)  # every test counts in the totals
+        # WhatsApp has under 10 measurements in the outage hour; ndt names no service.
+        self.assertEqual([x["test"] for x in w["rising_tests"]], ["websites", "Telegram"])
+        text = feed._ooni_window_text({"country": "XX", "country_name": "X"}, w)
+        self.assertIn("the rise shows in websites (50.0% of 60, 5.0% before); Telegram (75.0% of 12", text)
+        self.assertNotIn("WhatsApp", text)
+
     def test_findings_link_by_country_and_overlapping_dates(self):
         payload = json.loads((ROOT / "tests" / "fixtures" / "ooni_findings" / "findings_2026-12-15.json").read_text(encoding="utf-8"))
         found = ooni.fetch_findings(fetch=lambda url: payload)
