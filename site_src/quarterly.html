@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-tic-layer="cyber">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blackout: quarterly digest of internet outages</title>
+<meta name="description" content="Internet outages by quarter and country, counted from IODA, Cloudflare Radar and NetBlocks: episodes, outage hours and days. A project of The Intelligence Company.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23142235'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23e3a83b' stroke-width='3' stroke-dasharray='38 19' transform='rotate(-60 16 16)'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23e3a83b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="tic-shell.css">
+<link rel="stylesheet" href="tic-time.css">
+<link rel="stylesheet" href="tic-nav.css">
+<script src="tic-time.js"></script>
+<script src="tic-nav.js" defer data-current="blackout" data-health="on"></script>
+<script src="quarterly.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#digest">Skip to the digest</a>
+<header class="top">
+  <div class="wrap top-row">
+    <div class="brand"><strong><a href="./">Blackout</a></strong><a class="tic-layer" href="https://theintelligence.company/#layers">Cyberspace layer</a><span class="muted">The Intelligence Company</span></div>
+    <nav class="top-nav" aria-label="Blackout">
+      <a href="./">Now</a>
+      <a href="./#method">Method</a>
+      <span id="time-settings"></span>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap" id="digest">
+  <div class="intro">
+    <h1>Quarterly digest</h1>
+    <p class="lede">Internet outages by calendar quarter and country, counted from the days Blackout has archived.
+      A count of what the sources reported, not a judgment of why: an outage alone does not show a shutdown or who
+      caused it.</p>
+  </div>
+
+  <section class="card" aria-labelledby="q-h">
+    <h2 id="q-h" class="card-h">Quarter</h2>
+    <p><label for="q-pick">Show </label><select id="q-pick"></select></p>
+    <p id="q-state" class="small muted" role="status">Loading…</p>
+    <div id="q-total"></div>
+  </section>
+
+  <section class="card" aria-labelledby="m-h">
+    <h2 id="m-h" class="card-h">By month</h2>
+    <div class="tbl-wrap"><table class="tbl" id="q-months"></table></div>
+  </section>
+
+  <section class="card" aria-labelledby="c-h">
+    <h2 id="c-h" class="card-h">By country</h2>
+    <p class="small muted">Most outage hours first. Sources see networks unevenly (BGP sees small networks drop
+      out), so compare a country with itself, not with another country.</p>
+    <div class="tbl-wrap"><table class="tbl" id="q-countries"></table></div>
+    <p><button type="button" id="q-more" hidden>Show all</button></p>
+  </section>
+
+  <section class="card" aria-labelledby="how-h">
+    <h2 id="how-h" class="card-h">How it is counted</h2>
+    <ul class="small">
+      <li><b>Episodes</b>: IODA outage events on BGP, active probing or darknet, merged where they overlap in one
+        country, on the day they start. Darknet alone is not counted.</li>
+      <li><b>Outage hours</b>: hours inside an IODA BGP or active-probing event, overlaps counted once. A BGP-only flag
+        that never clears (set 18 hours or more a day for 7 days in a row) is a routing change, not a datable outage:
+        its hours are shown apart as standing.</li>
+      <li><b>Radar outages</b>: outages Cloudflare's analysts annotated, on their start day. <b>Radar anomalies</b>:
+        traffic anomalies Cloudflare verified that no annotation covers. <b>NetBlocks</b>: its
+        posts about the country's connectivity.</li>
+      <li>Days are UTC. A day is archived once settled (3 days old), so the current quarter is partial; a change
+        from the previous quarter is shown only when both quarters are complete. A blank means no source reported
+        that field, not zero.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="wrap foot small muted">
+  <p>Blackout, a project of The Intelligence Company. Data from Georgia Tech IODA, Cloudflare Radar (CC BY-NC 4.0)
+    and NetBlocks' public posts. Full credits under <a href="./#method">Method</a>.</p>
+  <nav class="tic-data" aria-label="Data and downloads"><span class="tic-data-k">Data and downloads</span>
+    <a href="data/quarters.json">Quarterly digest (JSON)</a>
+    <a href="https://github.com/metacog-osint/blackout/blob/main/history/trends-days.jsonl">Daily archive (JSON lines)</a></nav>
+</footer>
+</body>
+</html>

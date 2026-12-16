@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from blackout import archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, itu, netblocks, noisefloor_context, odin, ooni, radar, satcom, status_feeds, stop, trends  # noqa: E402
+from blackout import archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, itu, netblocks, noisefloor_context, odin, ooni, quarters, radar, satcom, status_feeds, stop, trends  # noqa: E402
 from tic_doctrine import contract, history, registers, tips as doctrine_tips  # noqa: E402
 from tic_doctrine import feeds as tic_feeds  # noqa: E402
 
@@ -806,6 +806,10 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
         "data/world.geojson": _compact(world_shapes(countries)),
         "data/countries.geojson": _compact(country_shapes(countries, map_countries(snap))),
         "data/method.json": json.dumps(method_doc(root), indent=1, ensure_ascii=False) + "\n",
+        # the quarterly digest (quarterly.html) from the settled days in history/, which the repository carries
+        f"data/{quarters.NAME}": json.dumps(quarters.build(
+            quarters.read_rows(root / "history" / archive.TRENDS_FILE),
+            {c["cc"]: c["name"] for c in countries["countries"]}), indent=1, ensure_ascii=False) + "\n",
     }
     # The EIA-930 hours the next run carries (collect wrote them beside the snapshot); published from live runs only.
     hours_src = root / "data" / eia.CARRY_NAME
