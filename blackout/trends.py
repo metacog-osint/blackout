@@ -452,10 +452,11 @@ def _netblocks_usual(posts: list[dict], before: str) -> dict[str, float]:
     return {cc: n * 30.0 / span for cc, n in counts.items()} if span > 0 else {}
 
 
-def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._get_json, radar_fetch=radar._get,
+def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_get, radar_fetch=radar._get,
           netblocks_posts: list[dict] | None = None, satcom_daily: dict | None = None) -> tuple[dict, list[dict]]:
     """(trends document, problems), reading IODA and Radar for the last `days` UTC days. A source that fails is
-    not read (null fields) and is listed."""
+    not read (null fields) and is listed. The IODA read waits up to ioda.TIMEOUT_S (its 30 s read timed out in the
+    16 Dec 2026 16:37Z run, while IODA took 28-67 s to answer uncached queries)."""
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     first_dt = _midnight(now) - timedelta(days=days - 1)
     problems: list[dict] = []
