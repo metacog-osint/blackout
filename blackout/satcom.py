@@ -580,9 +580,7 @@ def fetch_traffic(now=None, radar_fetch=None, ioda_fetch=None, networks: list[di
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     radar_fetch = radar_fetch or radar._get
     if ioda_fetch is None:
-        import time
-        deadline = time.monotonic() + IODA_DEADLINE_S
-        ioda_fetch = lambda url: ioda._slow_get(url, deadline)  # noqa: E731
+        ioda_fetch, _ = ioda.lane_fetch(IODA_DEADLINE_S)
     nets = networks if networks is not None else counted()
     problems: list[dict] = []
     from datetime import timedelta

@@ -339,8 +339,9 @@ SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 180, "noisefloo
 #   one-series Radar requests with 429 waits; 162 s in a local live run (24 Nov 2026), and collections reached 818 s.
 #   IODA ASN watch: two IODA reads a network, the five networks at once; 5.8 s when IODA answers at once, but an
 #   uncached read took about 43 s from 13 Dec 2026, and the old 90 s budget let it go (asn_watch.DEADLINE_S).
-COLLECT_BUDGET_S = 780  # every source together. update.yml's job stops at 15 min; the steps after the collection took
-#                         45-60 s in the 14 runs of 24 Nov 2026 (collections 227-818 s), so this leaves about 2 min
+COLLECT_BUDGET_S = 900  # every source together. update.yml's job stops at 20 min; setup and tests took about 2 min and
+#                         the steps after the collection 45-60 s (24 Nov 2026), so this leaves about 2 min. Raised from
+#                         780 s on 16 Dec 2026, when IODA's slow answers (ioda, ioda-asn) took up to 400 s of it.
 # The sources read one after another, in this order. Each source's budget leaves RESERVE_S (RESERVES_S by name) for
 # every source still to come, so a slow or hung source early in the order can no longer use the time of the healthy
 # sources after it: in four runs of 26 Nov 2026 a hung IODA (ioda-asn 300 s) and EIA's 180 s deadline left FAA,
@@ -348,7 +349,8 @@ COLLECT_BUDGET_S = 780  # every source together. update.yml's job stops at 15 mi
 COLLECT_ORDER = ("ioda", "ooni-window", "ooni-findings", "ooni", "ioda-asn", "status", "radar", "radar:bgp", "satcom", "stop", "odin",
                  "blackmarble", "faa", "bluesky", "gdelt", "citizenlab", "tips", "netblocks", "trends", "noisefloor", "geo-fleet")
 RESERVE_S = 10.0                      # every source but trends took 0.1-10.6 s in the runs of 25-26 Nov 2026
-RESERVES_S: dict[str, float] = {"trends": 120.0}  # trends: 12-31.5 s, reading IODA and Radar again; IODA's read
+# satcom: 115-191 s in the runs of 16 Dec 2026; the 17:29Z run left it 138 s after IODA's two lanes and it was let go.
+RESERVES_S: dict[str, float] = {"trends": 120.0, "satcom": 180.0}  # trends: 12-61 s, reading IODA and Radar again; IODA's read
 #                                                    may now wait up to ioda.TIMEOUT_S (90 s) when IODA is slow
 # Read beside the others from the start of the collection: each has its own host and needs nothing the others read.
 # EIA-930 ran to its 180 s deadline in every run of 26 Nov 2026; the IAEA's Wayback reads took 17-60 s.
@@ -534,8 +536,12 @@ def collect(live: bool = False) -> dict:
             print(f"[blackout:collect] OONI failed; no OONI rows published: {exc}", file=sys.stderr)
             problems.append({"source": "ooni", "error": f"{type(exc).__name__}: {exc}"[:200]})
         try:
-            if ioda_error is not None and _timed_out(ioda_error):  # its ten requests would each wait as long
-                budget.skip("ioda-asn", "IODA did not answer its country read earlier in this run "
+            # The watched networks ask the same service: skip them when IODA failed the country's events read (each
+            # of their reads would wait or fail the same way). A country lane that stopped asking part-way (ioda.Breaker)
+            # does not skip them: on 16 Dec 2026 IODA failed 42 country signal reads and then answered all five networks.
+            if ioda_error is not None:
+                why = "did not answer" if _timed_out(ioda_error) else "failed"
+                budget.skip("ioda-asn", f"IODA {why} its country read earlier in this run "
                                         f"({type(ioda_error).__name__}: {ioda_error})"[:160])
             snap["asn_watch"], asn_problems = budget.run("ioda-asn", asn_watch.fetch_asn_watch)
             problems += [{"source": "ioda-asn", **p} for p in asn_problems]

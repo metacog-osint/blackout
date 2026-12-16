@@ -82,8 +82,7 @@ def fetch_asn_watch(watchlist: list[dict] | None = None, fetch=None, now: int | 
     estimated for a signal or a network that couldn't be read; its failure is listed in problems instead. The networks
     are read at once, each by `_watch`."""
     if fetch is None:
-        deadline = time.monotonic() + DEADLINE_S
-        fetch = lambda url: ioda._slow_get(url, deadline)  # noqa: E731
+        fetch, _ = ioda.lane_fetch(DEADLINE_S)
     now = int(now if now is not None else datetime.now(timezone.utc).timestamp())
     networks = watchlist or WATCHLIST
     with ThreadPoolExecutor(max_workers=max(len(networks), 1)) as pool:

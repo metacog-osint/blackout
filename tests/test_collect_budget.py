@@ -85,7 +85,9 @@ class HungSourceTests(unittest.TestCase):
         def slow_eia(carry=None):
             time.sleep(2.0)
             raise OSError("eia answered late and failed")  # read, not starved: its own error is listed
-        mocks = {(asn_watch, "fetch_asn_watch"): mock.Mock(side_effect=lambda: self.release.wait(30)),
+        mocks = {(ioda, "fetch_ioda_live"): mock.Mock(return_value=([], {"events": 0, "problems": []})),  # read: the
+                 #   ASN watch is asked only after a country read that did not fail (test below)
+                 (asn_watch, "fetch_asn_watch"): mock.Mock(side_effect=lambda: self.release.wait(30)),
                  (eia, "fetch_eia"): mock.Mock(side_effect=slow_eia),
                  (faa, "fetch_faa"): mock.Mock(side_effect=OSError("faa down")),
                  (bluesky, "fetch_bluesky"): mock.Mock(side_effect=OSError("bluesky down")),
@@ -128,6 +130,23 @@ class HungSourceTests(unittest.TestCase):
         err = next(p["error"] for p in snap["collection"]["problems"] if p["source"] == "ioda-asn")
         self.assertTrue(err.startswith("SourceSkipped: skipped: IODA did not answer"), err)
         self.assertEqual(snap["collection"]["seconds"]["ioda-asn"], 0.0)
+
+    def test_the_asn_watch_is_skipped_when_iodas_country_read_failed(self):
+        for country, says in ((mock.Mock(side_effect=OSError("HTTP Error 500: Internal Server Error")), "IODA failed its"),):
+            asn = mock.Mock(side_effect=AssertionError("should not be called"))
+            mocks = {(ioda, "fetch_ioda_live"): country, (asn_watch, "fetch_asn_watch"): asn,
+                     (eia, "fetch_eia"): mock.Mock(side_effect=OSError("eia down")),
+                     (faa, "fetch_faa"): mock.Mock(side_effect=OSError("faa down")),
+                     (bluesky, "fetch_bluesky"): mock.Mock(side_effect=OSError("bluesky down")),
+                     (gdelt, "fetch_gdelt"): mock.Mock(side_effect=OSError("gdelt down")),
+                     (netblocks, "fetch"): mock.Mock(return_value=([], [])),
+                     (trends, "fetch"): mock.Mock(side_effect=_empty_trends)}
+            with contextlib.ExitStack() as stack:
+                _no_previous(stack)
+                snap, _ = self._collect(stack, mocks)
+            asn.assert_not_called()
+            err = next(p["error"] for p in snap["collection"]["problems"] if p["source"] == "ioda-asn")
+            self.assertIn(says, err)
 
     def test_a_series_not_rebuilt_keeps_its_last_good_copy_marked_stale(self):
         last = trends.build([], [], [], NOW, [])
