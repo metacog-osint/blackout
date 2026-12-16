@@ -961,9 +961,21 @@ function renderCensorship(m) {
       (c.measurement_count < OONI_MIN ? " (too few to count)" : "")))))] : []));
 }
 
+// A power lane's read problems under its list. A lane unread for longer than LONG_UNREAD_MS says since when (the last
+// success the previous published feed recorded, collection.last_ok), so a source gone for days (ODIN from 11 Dec 2026)
+// does not read as one bad run, and says that what it would show is unknown, not zero.
+const LONG_UNREAD_MS = 6 * 3600e3;
+const POWER_LANES = { iaea: "iaea-ukraine-updates", eia: "eia-930", odin: "odin-ornl", blackmarble: "nasa-black-marble" };
 function powerProblems(prefix) {
-  const probs = ((S.snap.collection && S.snap.collection.problems) || []).filter((p) => String(p.source || "").startsWith(prefix));
-  return probs.length ? [muted(`Not read this run: ${[...new Set(probs.slice(0, 3).map((p) => plainError(p.error)))].join("; ")}` + (probs.length > 3 ? ` and ${probs.length - 3} more` : "") + ".")] : [];
+  const col = S.snap.collection || {};
+  const probs = (col.problems || []).filter((p) => String(p.source || "").startsWith(prefix));
+  if (!probs.length) return [];
+  const why = [...new Set(probs.slice(0, 3).map((p) => plainError(p.error)))].join("; ") + (probs.length > 3 ? ` and ${probs.length - 3} more` : "");
+  const last = (col.last_ok || {})[POWER_LANES[prefix]];
+  if (last && Date.parse(S.snap.generated_at) - Date.parse(last) > LONG_UNREAD_MS) {
+    return [muted("Not read since ", timeEl(last), `: ${why}. Until it answers again, what it would show is unknown, not zero.`)];
+  }
+  return [muted(`Not read this run: ${why}.`)];
 }
 // A collector's error in plain words: the exception's class name is dropped, its HTTP status kept.
 function plainError(e) {
