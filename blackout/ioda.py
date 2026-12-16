@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import statistics
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -65,9 +66,10 @@ EPISODE_GAP_S = 3600      # so does a datasource's next event within 1 h of its 
                           # long fall as back-to-back events)
 MAX_INCIDENTS = 3         # measured per country, highest IODA score first
 MIN_INCIDENT_S = 600      # a shorter incident is not measured
-TIMEOUT_S = 90            # one read of the country lane (slow answers, module docstring); other callers keep 30 s
+TIMEOUT_S = 90            # one read through _slow_get (slow answers, module docstring): every IODA lane but trends' own
 WORKERS = 8               # incidents read at once
 DEADLINE_S = 260          # no signals read starts after this, nor waits past it (collector budget 300 s)
+BREAK_AFTER = 6           # a lane stops asking IODA after this many failed reads in a row (Breaker)
 
 
 def resolve_country(cc: str, fallback_name: str | None = None) -> tuple[str, float | None, float | None]:
@@ -278,21 +280,62 @@ def incidents(events: list[dict]) -> list[dict]:
     return [{k: v for k, v in g.items() if k != "_ends"} for g in out]
 
 
-def _slow_get(url: str, deadline: float | None = None, tries: int = 2) -> dict:
+class Breaker:
+    """One lane's run of failed IODA reads. After BREAK_AFTER failures in a row the lane stops asking: every later read
+    fails at once, saying so. In the 16 Dec 2026 17:29Z run IODA answered about 50 reads with HTTP 500, a dropped TLS
+    connection or a timeout; the country lane ran to its 260 s deadline and the watched networks took 138 s more, so the
+    satellite lane, read after them, had 138 s left and was let go unread."""
+
+    def __init__(self, after: int = BREAK_AFTER):
+        self.after, self.failed, self.tripped = after, 0, False
+        self._lock = threading.Lock()
+
+    def check(self):
+        if self.tripped:
+            raise ConnectionError(f"not read: IODA failed {self.after} reads in a row, so this lane stopped asking")
+
+    def ok(self):
+        with self._lock:
+            self.failed = 0
+
+    def fail(self):
+        with self._lock:
+            self.failed += 1
+            self.tripped = self.tripped or self.failed >= self.after
+
+
+def _slow_get(url: str, deadline: float | None = None, tries: int = 2, breaker: Breaker | None = None) -> dict:
     """_get_json with the longer timeout (TIMEOUT_S), cut short at `deadline` (time.monotonic()). An HTTP 5xx answer
     is tried again once while time is left (IODA answered 500 to a read on 16 Dec 2026 and 200 to the same read
-    next)."""
-    for attempt in range(tries):
-        left = TIMEOUT_S if deadline is None else min(TIMEOUT_S, deadline - time.monotonic())
-        if left < 1:
-            raise TimeoutError("not read: the lane's deadline had passed")
-        try:
-            return _get_json(url, timeout=left)
-        except urllib.error.HTTPError as exc:
-            if exc.code < 500 or attempt == tries - 1:
-                raise
-            exc.close()
+    next). With a `breaker`, a read is not sent once the lane has stopped asking, and its outcome is counted."""
+    if breaker is not None:
+        breaker.check()
+    try:
+        for attempt in range(tries):
+            left = TIMEOUT_S if deadline is None else min(TIMEOUT_S, deadline - time.monotonic())
+            if left < 1:
+                raise TimeoutError("not read: the lane's deadline had passed")
+            try:
+                got = _get_json(url, timeout=left)
+            except urllib.error.HTTPError as exc:
+                if exc.code < 500 or attempt == tries - 1:
+                    raise
+                exc.close()
+                continue
+            if breaker is not None:
+                breaker.ok()
+            return got
+    except Exception:
+        if breaker is not None:
+            breaker.fail()
+        raise
     raise AssertionError("unreachable")
+
+
+def lane_fetch(deadline_s: float):
+    """(fetch, breaker) for one IODA lane: _slow_get under a deadline `deadline_s` from now, with its own Breaker."""
+    deadline, breaker = time.monotonic() + deadline_s, Breaker()
+    return (lambda url: _slow_get(url, deadline, breaker=breaker)), breaker
 
 
 def _measure(cc: str, g: dict, end: int, fetch, stats: dict) -> dict | None:
@@ -358,9 +401,9 @@ def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=None, now: i
     traffic (gtr) are not checked. A country whose signals cannot be read is listed in stats["problems"] and left
     out; nothing is estimated in its place. The incidents are read WORKERS at a time; a read not started by
     DEADLINE_S is listed as a problem, like any other read that failed."""
+    breaker = None
     if fetch is None:
-        deadline = time.monotonic() + DEADLINE_S
-        fetch = lambda url: _slow_get(url, deadline)  # noqa: E731
+        fetch, breaker = lane_fetch(DEADLINE_S)
     now = int(now if now is not None else datetime.now(timezone.utc).timestamp())
     frm = now - hours * 3600
     q = urllib.parse.urlencode({"from": frm, "until": now, "entityType": "country", "limit": 500})
@@ -411,6 +454,7 @@ def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=None, now: i
         if rank is not None and (best[1] is None or rank > best[1]):
             best[:] = [rec, rank]
     stats["countries_checked"] = len(best_by_cc)
+    stats["stopped_asking"] = bool(breaker and breaker.tripped)  # the collector then skips the watched networks
     raw = [rec for rec, _ in best_by_cc.values() if rec is not None]
     for r in raw:  # IODA's long names ("Iran (Islamic Republic Of)"); prefer the kit's plain ones
         r["country_name"] = geo.name(r["country"]) or r["country_name"]

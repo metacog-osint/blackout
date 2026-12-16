@@ -388,6 +388,25 @@ class TestIoda(unittest.TestCase):
             ioda._slow_get("https://example.invalid/x")
         self.assertEqual(got.call_args.kwargs["timeout"], ioda.TIMEOUT_S)
 
+    def test_a_lane_stops_asking_after_failed_reads_in_a_row(self):
+        b = ioda.Breaker(after=3)
+        down = urllib.error.URLError("[SSL: UNEXPECTED_EOF_WHILE_READING]")
+        with mock.patch.object(ioda, "_get_json", side_effect=down) as got:
+            for _ in range(3):
+                with self.assertRaises(urllib.error.URLError):
+                    ioda._slow_get("https://example.invalid/x", breaker=b)
+            with self.assertRaisesRegex(ConnectionError, "stopped asking"):
+                ioda._slow_get("https://example.invalid/x", breaker=b)
+        self.assertEqual(got.call_count, 3)  # the fourth read was never sent
+        b2 = ioda.Breaker(after=3)  # a success between failures starts the count again
+        with mock.patch.object(ioda, "_get_json", side_effect=[down, down, {"data": []}, down, down]):
+            for _ in range(5):
+                try:
+                    ioda._slow_get("https://example.invalid/x", breaker=b2)
+                except urllib.error.URLError:
+                    pass
+        self.assertFalse(b2.tripped)
+
     def test_a_5xx_answer_is_tried_once_more(self):
         def err(code):
             return urllib.error.HTTPError("https://example.invalid/x", code, "x", {}, io.BytesIO(b""))
