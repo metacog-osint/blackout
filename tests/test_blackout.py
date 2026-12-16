@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.parse
 from datetime import datetime
 from pathlib import Path
@@ -380,6 +381,20 @@ class TestIoda(unittest.TestCase):
         with mock.patch.object(ioda, "_get_json", return_value={"data": []}) as got:
             ioda._slow_get("https://example.invalid/x")
         self.assertEqual(got.call_args.kwargs["timeout"], ioda.TIMEOUT_S)
+
+    def test_a_5xx_answer_is_tried_once_more(self):
+        def err(code):
+            return urllib.error.HTTPError("https://example.invalid/x", code, "x", {}, io.BytesIO(b""))
+        with mock.patch.object(ioda, "_get_json", side_effect=[err(500), {"data": []}]) as got:
+            self.assertEqual(ioda._slow_get("https://example.invalid/x"), {"data": []})
+        self.assertEqual(got.call_count, 2)
+        with mock.patch.object(ioda, "_get_json", side_effect=[err(500), err(503)]):
+            with self.assertRaises(urllib.error.HTTPError):
+                ioda._slow_get("https://example.invalid/x")
+        with mock.patch.object(ioda, "_get_json", side_effect=[err(404)]) as got:  # a 4xx is not tried again
+            with self.assertRaises(urllib.error.HTTPError):
+                ioda._slow_get("https://example.invalid/x")
+        self.assertEqual(got.call_count, 1)
 
     def test_low_count_signal_never_sets_the_headline(self):
         # DR Congo, 14 Nov 2026: darknet 1.92 -> 0.31 published as an 83.8% drop while BGP moved 1.1%.
@@ -792,13 +807,19 @@ STATUS = ROOT / "tests" / "fixtures" / "status"
 
 
 def asn_fetch(fix: dict):
-    """Serve recorded IODA ASN responses by endpoint (events per ASN, signals per ASN and datasource)."""
+    """Serve recorded IODA ASN responses by endpoint (events per ASN, signals per ASN and datasource). A signals read
+    with no datasource gets every recorded series of the network in one list, as IODA answers it (checked live
+    16 Dec 2026 on AS14593: merit-nt, bgp and the ping-slash24 series, all at the recordings' 1800 s step)."""
     def fetch(url: str) -> dict:
         u = urllib.parse.urlparse(url)
         q = dict(urllib.parse.parse_qsl(u.query))
         if u.path.endswith("/outages/events"):
             return fix["responses"][f"events/{q['entityCode']}"]
-        return fix["responses"][f"signals/{u.path.rsplit('/', 1)[-1]}/{q['datasource']}"]
+        asn = u.path.rsplit('/', 1)[-1]
+        if "datasource" in q:
+            return fix["responses"][f"signals/{asn}/{q['datasource']}"]
+        return {"data": [[s for k, v in fix["responses"].items() if k.startswith(f"signals/{asn}/")
+                          for s in v["data"][0]]]}
     return fetch
 
 

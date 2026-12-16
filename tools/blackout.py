@@ -335,9 +335,10 @@ def build_snapshot(raw: dict | None = None) -> dict:
 
 
 SOURCE_BUDGET_S = 300   # one source's whole read: a backstop over each module's own deadline (24 Nov 2026)
-SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 90, "noisefloor": 60, "geo-fleet": 60}  # by problem name. SATCOM: 117
+SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 180, "noisefloor": 60, "geo-fleet": 60}  # by problem name. SATCOM: 117
 #   one-series Radar requests with 429 waits; 162 s in a local live run (24 Nov 2026), and collections reached 818 s.
-#   IODA ASN watch: ten IODA requests of up to 30 s each; 5.8 s when IODA answers, its whole 300 s when IODA hangs.
+#   IODA ASN watch: two IODA reads a network, the five networks at once; 5.8 s when IODA answers at once, but an
+#   uncached read took about 43 s from 13 Dec 2026, and the old 90 s budget let it go (asn_watch.DEADLINE_S).
 COLLECT_BUDGET_S = 780  # every source together. update.yml's job stops at 15 min; the steps after the collection took
 #                         45-60 s in the 14 runs of 24 Nov 2026 (collections 227-818 s), so this leaves about 2 min
 # The sources read one after another, in this order. Each source's budget leaves RESERVE_S (RESERVES_S by name) for

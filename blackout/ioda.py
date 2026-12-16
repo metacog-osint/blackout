@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import statistics
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -277,12 +278,21 @@ def incidents(events: list[dict]) -> list[dict]:
     return [{k: v for k, v in g.items() if k != "_ends"} for g in out]
 
 
-def _slow_get(url: str, deadline: float | None = None) -> dict:
-    """_get_json with the country lane's longer timeout, cut short at `deadline` (time.monotonic())."""
-    left = TIMEOUT_S if deadline is None else min(TIMEOUT_S, deadline - time.monotonic())
-    if left < 1:
-        raise TimeoutError(f"not read: the lane's {DEADLINE_S} s deadline had passed")
-    return _get_json(url, timeout=left)
+def _slow_get(url: str, deadline: float | None = None, tries: int = 2) -> dict:
+    """_get_json with the longer timeout (TIMEOUT_S), cut short at `deadline` (time.monotonic()). An HTTP 5xx answer
+    is tried again once while time is left (IODA answered 500 to a read on 16 Dec 2026 and 200 to the same read
+    next)."""
+    for attempt in range(tries):
+        left = TIMEOUT_S if deadline is None else min(TIMEOUT_S, deadline - time.monotonic())
+        if left < 1:
+            raise TimeoutError("not read: the lane's deadline had passed")
+        try:
+            return _get_json(url, timeout=left)
+        except urllib.error.HTTPError as exc:
+            if exc.code < 500 or attempt == tries - 1:
+                raise
+            exc.close()
+    raise AssertionError("unreachable")
 
 
 def _measure(cc: str, g: dict, end: int, fetch, stats: dict) -> dict | None:
