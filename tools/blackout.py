@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from blackout import acknowledged, archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, itu, netblocks, noisefloor_context, odin, ooni, quarters, radar, satcom, status_feeds, stop, trends  # noqa: E402
+from blackout import acknowledged, archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, ioda_region, itu, netblocks, noisefloor_context, odin, ooni, quarters, radar, satcom, status_feeds, stop, trends  # noqa: E402
 from tic_doctrine import contract, history, registers, tips as doctrine_tips  # noqa: E402
 from tic_doctrine import feeds as tic_feeds  # noqa: E402
 
@@ -306,6 +306,7 @@ def build_snapshot(raw: dict | None = None) -> dict:
         "asn_watchlist": [{"asn": f"AS{w['asn']}", "provider": w["provider"], "label": w["label"]}
                           for w in asn_watch.WATCHLIST],
         "asn_watch": asn_records,
+        "region_outages": list(raw.get("region_outages") or []),  # IODA region outages (BO-IND-23); live runs only
         "provider_feeds": list(raw.get("provider_feeds") or []),
         "provider_incidents": incidents,
         "provider_resolved": list(raw.get("provider_resolved") or []),
@@ -335,10 +336,12 @@ def build_snapshot(raw: dict | None = None) -> dict:
 
 
 SOURCE_BUDGET_S = 300   # one source's whole read: a backstop over each module's own deadline (24 Nov 2026)
-SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 180, "noisefloor": 60, "geo-fleet": 60}  # by problem name. SATCOM: 117
+SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 180, "ioda-region": 120, "noisefloor": 60, "geo-fleet": 60}  # by problem name. SATCOM: 117
 #   one-series Radar requests with 429 waits; 162 s in a local live run (24 Nov 2026), and collections reached 818 s.
 #   IODA ASN watch: two IODA reads a network, the five networks at once; 5.8 s when IODA answers at once, but an
 #   uncached read took about 43 s from 13 Dec 2026, and the old 90 s budget let it go (asn_watch.DEADLINE_S).
+#   IODA regions: up to 40 lookups and 25 signals reads, 8 at a time, under ioda_region.DEADLINE_S (90 s); 8.3 s on
+#   17 Dec 2026 when IODA answered at once.
 COLLECT_BUDGET_S = 900  # every source together. update.yml's job stops at 20 min; setup and tests took about 2 min and
 #                         the steps after the collection 45-60 s (24 Nov 2026), so this leaves about 2 min. Raised from
 #                         780 s on 16 Dec 2026, when IODA's slow answers (ioda, ioda-asn) took up to 400 s of it.
@@ -346,7 +349,7 @@ COLLECT_BUDGET_S = 900  # every source together. update.yml's job stops at 20 mi
 # every source still to come, so a slow or hung source early in the order can no longer use the time of the healthy
 # sources after it: in four runs of 26 Nov 2026 a hung IODA (ioda-asn 300 s) and EIA's 180 s deadline left FAA,
 # Bluesky, GDELT, Citizen Lab, tips, NetBlocks and trends unread or cut short.
-COLLECT_ORDER = ("ioda", "ooni-window", "ooni-findings", "ooni", "ioda-asn", "status", "radar", "radar:bgp", "satcom", "stop", "odin",
+COLLECT_ORDER = ("ioda", "ooni-window", "ooni-findings", "ooni", "ioda-asn", "ioda-region", "status", "radar", "radar:bgp", "satcom", "stop", "odin",
                  "blackmarble", "faa", "bluesky", "gdelt", "citizenlab", "tips", "netblocks", "trends", "noisefloor", "geo-fleet")
 RESERVE_S = 10.0                      # every source but trends took 0.1-10.6 s in the runs of 25-26 Nov 2026
 # satcom: 115-191 s in the runs of 16 Dec 2026; the 17:29Z run left it 138 s after IODA's two lanes and it was let go.
@@ -548,6 +551,20 @@ def collect(live: bool = False) -> dict:
         except Exception as exc:
             print(f"[blackout:collect] IODA ASN watch failed; nothing published for it: {exc}", file=sys.stderr)
             problems.append({"source": "ioda-asn", "error": f"{type(exc).__name__}: {exc}"[:200]})
+        try:
+            # Outages inside one region (BO-IND-23), skipped like the watched networks when IODA failed the country
+            # read. Countries with a BO-IND-1 outage this run are left out: their country item covers them.
+            if ioda_error is not None:
+                why = "did not answer" if _timed_out(ioda_error) else "failed"
+                budget.skip("ioda-region", f"IODA {why} its country read earlier in this run "
+                                           f"({type(ioda_error).__name__}: {ioda_error})"[:160])
+            listed = {o["country"] for o in snap["outages"] if o.get("indicator_id") == "BO-IND-1"}
+            snap["region_outages"], rstats = budget.run("ioda-region", ioda_region.fetch_region_live, listed)
+            problems += [{"source": "ioda-region", **p} for p in rstats.pop("problems")]
+            snap["collection"]["ioda_region"] = rstats
+        except Exception as exc:
+            print(f"[blackout:collect] IODA regions failed; none published: {exc}", file=sys.stderr)
+            problems.append({"source": "ioda-region", "error": f"{type(exc).__name__}: {exc}"[:200]})
         try:
             ended: list = []
             snap["provider_incidents"], snap["provider_feeds"], feed_problems = budget.run(
@@ -874,7 +891,7 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
 
 # The kinds of item (the second part of an item id) that get a feed of their own even when none is in the feed this
 # run, so a subscription never breaks.
-FEED_KINDS = ("outage", "ooni", "corridor", "radar-outage", "radar-anomaly", "bgp-hijack", "bgp-leak",
+FEED_KINDS = ("outage", "region-outage", "ooni", "corridor", "radar-outage", "radar-anomaly", "bgp-hijack", "bgp-leak",
               "provider-status", "provider-net", "provider-concurrent", "public", "netblocks", "faa", "night-lights",
               "us-power", "us-demand", "znpp-power", "satcom", "satcom-short", "telescope")
 
@@ -1056,6 +1073,7 @@ def main(argv=None) -> int:
         print(f"Collected ({snap['mode']}) {len(snap['outages'])} outages, {len(snap['censorship'])} OONI rows, "
               f"{len(snap['corridor_alerts'])} cable alerts, {len(snap['tips'])} suite tips, "
               f"{len(snap['asn_watch'])}/{len(snap['asn_watchlist'])} watched networks read ({drops} with BO-IND-6), "
+              f"{len(snap['region_outages'])} region outages (BO-IND-23), "
               f"{len(snap['provider_incidents'])} open provider incidents, "
               f"{len((snap.get('radar') or {}).get('annotations') or [])} Radar outages and "
               f"{len((snap.get('radar') or {}).get('anomalies') or [])} verified Radar anomalies, "

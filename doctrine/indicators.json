@@ -265,6 +265,18 @@
         "unambiguous": false,
         "collectable": true
       }
+    },
+    {
+      "id": "BO-IND-23",
+      "text": "One region of a country (IODA's region series) shows a BGP or active-probing drop >=25% for >=30 minutes against the same hours of the 7 days before, in an IODA outage event that started within the last 3 days. Regions of a country that already has a BO-IND-1 outage in the run are left out; so is a fall in active probing alone while BGP holds within 5%.",
+      "series": "ioda_signals_raw_region",
+      "rule": "max(bgp_drop_pct, probing_drop_pct) >= 25.0 and duration_minutes >= 30 and not (bgp_drop_pct < 5.0 and probing_drop_pct >= 25.0); the 25 regions with the highest IODA score a run",
+      "gentry": {
+        "predictive": false,
+        "diagnostic": true,
+        "unambiguous": true,
+        "collectable": true
+      }
     }
   ],
   "warning_problems": [
@@ -281,7 +293,8 @@
           "title": "Deliberate state-ordered connectivity curfew or ASN shutdown",
           "emerging": [
             "BO-IND-1",
-            "BO-IND-3"
+            "BO-IND-3",
+            "BO-IND-23"
           ],
           "not_emerging": [
             "BO-IND-2",
@@ -292,7 +305,8 @@
           "id": "BO-H-1B",
           "title": "Physical power-grid failure or kinetic strike on telecom exchanges",
           "emerging": [
-            "BO-IND-1"
+            "BO-IND-1",
+            "BO-IND-23"
           ],
           "not_emerging": [
             "BO-IND-3",

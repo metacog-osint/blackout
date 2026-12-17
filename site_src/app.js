@@ -96,11 +96,12 @@ function feat(prefix, exact) {
 // outages, so they are unread whenever those are.
 function unreadSources(snap) {
   if (snap.mode !== "live") return {};
-  const failed = (source) => ((snap.collection && snap.collection.problems) || []).some((p) => p.source === source && !p.country && !p.asn);
+  const failed = (source) => ((snap.collection && snap.collection.problems) || []).some((p) => p.source === source && !p.country && !p.asn && !p.region);
   const radar = (snap.radar && snap.radar.read) || {};
   return {
     ioda: failed("ioda"),
     iodaNetworks: failed("ioda-asn"),
+    iodaRegions: failed("ioda-region"),
     ooni: failed("ooni") && !(snap.censorship || []).length,
     radar: !snap.radar || (radar.annotations === false && radar.anomalies === false),
   };
@@ -112,6 +113,7 @@ function model() {
   return {
     unread: unreadSources(snap),
     outages: (snap.outages || []).filter(published).sort((a, b) => b.drop_pct - a.drop_pct),
+    regions: (snap.region_outages || []).filter((r) => r.indicator_id === "BO-IND-23"),
     ooni: (snap.censorship || []).filter(ooniHit).sort((a, b) => b.anomaly_rate - a.anomaly_rate),
     ooniBelow: (snap.censorship || []).filter((c) => !ooniHit(c)).sort((a, b) => b.anomaly_rate - a.anomaly_rate),
     annotations: r.annotations || [],
@@ -923,6 +925,24 @@ function telescopeCard(tel, folded) {
     folded.map(outageRow));
 }
 
+// An outage inside one region (BO-IND-23, ioda_region.py). IODA names the region's country but gives no point, so the
+// row is listed here and not drawn on the map.
+function regionRow(r) {
+  const key = `${r.country.toLowerCase()}-${r.region_code}`;
+  const p = feat(`blackout:region-outage:${key}:`);
+  return row({ keys: [`region-${key}`, r.country], tab: "outages", label: "Region outage measured by IODA",
+    title: `${r.region_name}, ${r.country_name} (${r.country})`,
+    badges: [kindBadge(p), badge("-" + r.drop_pct + "%", "danger"), badge("BO-IND-23", "doc"),
+      r.corroborated ? badge("BGP and probing agree", "tip") : null],
+    lines: [
+      h("p", { class: "line" }, r.summary),
+      muted("From ", timeEl(r.start_time), ` for ${durText(r.duration_minutes)} · BGP ${pctDrop(r.bgp_drop_pct)} · probing ${pctDrop(r.probing_drop_pct)}`,
+        r.baseline_zscore != null ? ` · z ${r.baseline_zscore} against the 7 days before` : "",
+        r.ioda_score != null ? ` · IODA score ${Math.round(r.ioda_score)} (a magnitude, not a percentage)` : ""),
+      muted("A drop in one region alone doesn't tell a shutdown from a power or physical fault; OONI is read by country, so it is not weighed here."),
+    ], p });
+}
+
 function renderOutages(m) {
   const live = S.snap.mode === "live";
   const tel = telescope();
@@ -931,6 +951,12 @@ function renderOutages(m) {
   $("outage-list").replaceChildren(...(cards.length ? cards : [emptyNote(
     m.unread.ioda ? "IODA could not be read this run, so Blackout can't say which countries have an outage. Cloudflare Radar and NetBlocks, below, are read separately. " :
     "No country meets an IODA indicator in this run. A country appears here when IODA lists an outage event and its BGP or active-probing signal is down 25% or more for 30 minutes or longer (BO-IND-1), or when one signal drops while BGP holds (BO-IND-4). ",
+    NEXT_RUN, ".")]));
+  const st = (S.snap.collection || {}).ioda_region;
+  $("region-list").replaceChildren(...(m.regions.length ? m.regions.map(regionRow) : [emptyNote(
+    !live ? "No region data in a seed build: regions are never made up. " :
+    m.unread.ioda || m.unread.iodaRegions || !st ? "IODA's regions could not be read this run, so region outages are unknown, not zero. " :
+    `No region meets BO-IND-23 in this run: ${st.measured} of IODA's ${st.regions_recent} regions with a recent event were measured. `,
     NEXT_RUN, ".")]));
   const rows = [...m.annotations.map(radarAnnotationRow), ...m.anomalies.map(radarAnomalyRow)];
   const r = S.snap.radar;

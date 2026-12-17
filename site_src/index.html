@@ -152,11 +152,16 @@
           mean that no order exists.
           IODA's own event score is a magnitude, never a percentage. A signal that can't be read is shown as not
           measured; nothing is filled in from another signal.</p>
-        <p>Blackout reads IODA's country series only. An outage confined to one region, city or network moves a country's
-          total too little to reach the line, so it can be missing here: no outage listed means none seen at country
-          level. NetBlocks and Cloudflare Radar, below, sometimes report those smaller outages.</p>
+        <p>Blackout reads IODA's country series and, below them, its region series (states and provinces). Each run
+          measures the 25 regions with the highest IODA score whose event began within 3 days, on BGP and active
+          probing, against the same line as a country (BO-IND-23). A region of a country already listed is left out,
+          and IODA gives a region no coordinates, so regions are not on the map. Cities and single networks are not
+          read, so an outage confined to one of them can be missing here. NetBlocks and Cloudflare Radar, below,
+          sometimes report those smaller outages.</p>
       </details>
       <div id="outage-list" class="rows" data-tic-fold></div>
+      <h3 id="region-h" class="card-h">Region outages (IODA)</h3>
+      <div id="region-list" class="rows" data-tic-fold></div>
     </section>
 
     <section class="card" id="radar-card" aria-labelledby="radar-h">

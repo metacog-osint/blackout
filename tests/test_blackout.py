@@ -1646,7 +1646,7 @@ class TestCollect(unittest.TestCase):
             self.assertEqual((snap["asn_watch"], snap["provider_incidents"], snap["provider_feeds"]), ([], [], []))
             self.assertIsNone(snap["provider_concurrency"])
             self.assertEqual({p["source"] for p in snap["collection"]["problems"]},
-                             {"ioda", "ooni", "tips", "ioda-asn", "status", "radar", "radar:bgp", "iaea", "stop", "odin", "blackmarble", "eia", "citizenlab",
+                             {"ioda", "ooni", "tips", "ioda-asn", "ioda-region", "status", "radar", "radar:bgp", "iaea", "stop", "odin", "blackmarble", "eia", "citizenlab",
                               "faa", "bluesky", "gdelt", "trends", "netblocks", "satcom"})
             self.assertIsNone(snap["satcom"]["traffic"])            # the register is shown; no traffic read
             self.assertEqual(len(snap["satcom"]["networks"]), 117)
@@ -1797,7 +1797,7 @@ class TestUnreadSources(unittest.TestCase):
     def test_a_failed_ioda_read_is_unknown_not_zero(self):
         got = self.run_js(self.snap({"source": "ioda", "error": "TimeoutError: The read operation timed out"},
                                     {"source": "ioda-asn", "error": "SourceSkipped: skipped"}))
-        self.assertEqual(got["u"], {"ioda": True, "iodaNetworks": True, "ooni": False, "radar": False})
+        self.assertEqual(got["u"], {"ioda": True, "iodaNetworks": True, "iodaRegions": False, "ooni": False, "radar": False})
         self.assertIn("unknown, not zero", got["gap"])
 
     def test_one_missing_country_or_network_is_not_a_failed_source(self):
@@ -1842,7 +1842,7 @@ class TestUnreadSources(unittest.TestCase):
         js = (ROOT / "site_src" / "app.js").read_text(encoding="utf-8")
         self.assertIn('m.unread.ioda ? "IODA could not be read this run, so Blackout can\'t say', js)
         self.assertIn('m.unread.ioda ? "IODA could not be read this run, so the cable corridors', js)
-        self.assertIn("IODA's country series only", (ROOT / "site_src" / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("IODA's country series and, below them, its region series", (ROOT / "site_src" / "index.html").read_text(encoding="utf-8"))
 
 
 class TestOutageReading(unittest.TestCase):
