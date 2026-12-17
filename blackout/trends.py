@@ -61,7 +61,10 @@ NAME = "trends.json"
 DAYS = 61          # 60 complete UTC days (two 30-day windows) and today, still open
 WINDOWS = (7, 14, 30)
 SETTLE_DAYS = 3          # IODA and Radar can still add or close an event for a day or two
-IODA_LIMIT = 5000        # one call; a full page means the answer may be cut short, and is listed as a problem
+IODA_LIMIT = 5000        # per call; a full page means the answer may be cut short, and is listed as a problem
+IODA_CHUNK_DAYS = 27     # IODA refuses a window over 28 days without entityCode filters (HTTP 400, seen 17 Dec 2026:
+                         # "time window must not exceed 28 days without a specific entityCode filter"), so the
+                         # DAYS-day read is sent in windows of this many days and the events are merged
 EPISODE_SIGNALS = ("bgp", "ping-slash24", "merit-nt")
 HOURS_SIGNALS = ("bgp", "ping-slash24")   # BO-IND-1's signals; darknet alone never makes an outage hour
 RADAR_LIMIT = 1000
@@ -462,15 +465,23 @@ def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_g
     problems: list[dict] = []
     ioda_events = radar_out = radar_anom = None
     try:
-        q = urllib.parse.urlencode({"from": int(first_dt.timestamp()), "until": int(now.timestamp()),
-                                    "entityType": "country", "limit": IODA_LIMIT})
-        payload = ioda_fetch(f"{ioda.API}/outages/events?{q}")
-        data = payload.get("data") if isinstance(payload, dict) else None
-        if not isinstance(data, list):
-            raise ValueError("IODA outages/events: no data list in the response")
-        if len(data) >= IODA_LIMIT:
-            raise ValueError(f"IODA returned a full page ({IODA_LIMIT} events): the series may be cut short")
-        ioda_events = data
+        merged: dict[tuple, dict] = {}
+        lo, until = int(first_dt.timestamp()), int(now.timestamp())
+        while lo < until:
+            hi = min(lo + IODA_CHUNK_DAYS * 86400, until)
+            q = urllib.parse.urlencode({"from": lo, "until": hi, "entityType": "country", "limit": IODA_LIMIT})
+            payload = ioda_fetch(f"{ioda.API}/outages/events?{q}")
+            data = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(data, list):
+                raise ValueError("IODA outages/events: no data list in the response")
+            if len(data) >= IODA_LIMIT:
+                raise ValueError(f"IODA returned a full page ({IODA_LIMIT} events): the series may be cut short")
+            for ev in data:  # an event that spans two windows comes back in both: keep it once
+                key = ((ev.get("location"), ev.get("datasource"), ev.get("start"), ev.get("duration"))
+                       if isinstance(ev, dict) else (id(ev),))
+                merged.setdefault(key, ev)
+            lo = hi
+        ioda_events = list(merged.values())
     except Exception as exc:  # noqa: BLE001 - listed, and the series says IODA was not read
         problems.append({"source": "trends:ioda", "error": f"{type(exc).__name__}: {exc}"[:200]})
     rng = urllib.parse.urlencode({"dateStart": first_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
