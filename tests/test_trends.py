@@ -8,7 +8,9 @@ import shutil
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+import urllib.error
+import urllib.parse
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -243,6 +245,33 @@ class TestTrends(unittest.TestCase):
         doc, problems = replay(ioda=full)
         self.assertIn("full page", problems[0]["error"])
         self.assertFalse(doc["read"]["ioda"])
+
+    def test_ioda_is_read_in_windows_of_28_days_or_less(self):
+        # IODA answers HTTP 400 for a window over 28 days without entityCode filters (17 Dec 2026).
+        windows = []
+
+        def capped(url):
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+            lo, hi = int(qs["from"][0]), int(qs["until"][0])
+            windows.append((lo, hi))
+            if hi - lo > 28 * 86400:
+                raise urllib.error.HTTPError(url, 400, "Bad Request", {}, None)
+            return ioda_fetch(url)
+        doc, problems = replay(ioda=capped)
+        self.assertEqual([p for p in problems if p["source"] == "trends:ioda"], [])
+        self.assertTrue(doc["read"]["ioda"])
+        self.assertGreater(len(windows), 1)
+        self.assertEqual(windows[0][0], int((trends._midnight(NOW) - timedelta(days=trends.DAYS - 1)).timestamp()))
+        self.assertEqual(windows[-1][1], int(NOW.timestamp()))
+        self.assertTrue(all(a[1] == b[0] for a, b in zip(windows, windows[1:])))
+        # every window answered with the same events, so each event is kept once: same totals as one read
+        saved = trends.IODA_CHUNK_DAYS
+        trends.IODA_CHUNK_DAYS = trends.DAYS + 1
+        try:
+            one, _ = replay()
+        finally:
+            trends.IODA_CHUNK_DAYS = saved
+        self.assertEqual(doc["totals"], one["totals"])
 
     def test_archive_writes_each_settled_day_once(self):
         tmp = Path(tempfile.mkdtemp())
