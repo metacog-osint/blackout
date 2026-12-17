@@ -72,6 +72,10 @@ jobs:
             || echo "::warning::history step failed; this run is missing from history/"
       - name: Feed check again, after last_change was filled
         run: python tools/blackout.py check
+      # The feed as it will be served, checked against the tradecraft contract (a NaN or Infinity makes a browser's
+      # JSON.parse refuse the whole file). A failure stops the deploy, so the last good site stays up.
+      - name: Lint the feed
+        run: python doctrine/kit/tic.py lint site/data/feed.geojson --doctrine doctrine
       - name: Deploy site/ to Cloudflare Pages
         id: deploy
         timeout-minutes: 5
