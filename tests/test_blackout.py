@@ -1913,6 +1913,28 @@ class TestSourceHealth(unittest.TestCase):
             h = feed.source_health(self.snap({"source": source, "error": "HTTPError: HTTP Error 503"}))
             self.assertEqual({k for k, v in h.items() if v["state"] == "failing"}, {lane}, source)
 
+    def _asn_snap(self, *problems, read=4):
+        snap = self.snap(*problems)
+        snap["asn_watch"] = [{"asn": 100 + i} for i in range(read)]
+        return snap
+
+    def test_a_partial_watched_network_read_leaves_the_ioda_lane_fresh(self):
+        p = {"source": "ioda-asn", "asn": 100, "datasource": "events", "error": "TimeoutError: 60 s"}
+        h = feed.source_health(self._asn_snap(p))
+        self.assertEqual(h["ioda-gatech"]["state"], "fresh")
+        self.assertEqual(h["ioda-gatech"]["failures"], 0)
+
+    def test_no_watched_network_read_still_fails_the_ioda_lane(self):
+        p = {"source": "ioda-asn", "error": "TimeoutError: 60 s"}
+        h = feed.source_health(self._asn_snap(p, read=0))
+        self.assertEqual(h["ioda-gatech"]["state"], "failing")
+        self.assertEqual(h["ioda-gatech"]["failures"], 1)
+
+    def test_a_failed_country_read_still_fails_the_ioda_lane(self):
+        h = feed.source_health(self._asn_snap({"source": "ioda", "error": "TimeoutError: 60 s"},
+                                              {"source": "ioda-asn", "asn": 100, "error": "x"}))
+        self.assertEqual(h["ioda-gatech"]["state"], "failing")
+
     def test_the_whole_status_collector_failing_fails_every_status_lane(self):
         h = feed.source_health(self.snap({"source": "status", "error": "boom"}))
         self.assertEqual({k for k, v in h.items() if v["state"] == "failing"}, set(feed.STATUS_LANES.values()))

@@ -1742,7 +1742,15 @@ def source_health(snapshot: dict) -> dict:
     hit: dict[str, int] = {}
     errors: dict[str, list[str]] = {}
     unplaced: list[str] = []
-    for p in collection.get("problems") or []:
+    problems = collection.get("problems") or []
+    # One slow or unanswered watched network is a partial read, not a failed IODA lane: when the country read had no
+    # problem and at least one watched network was read, the ioda-asn problems stay in collection.problems (and on the
+    # page) but do not fail the lane. No network read at all, or a country read problem, fails it as before.
+    asn_partial = (bool(snapshot.get("asn_watch")) and not any(str(p.get("source") or "").partition(":")[0] == "ioda"
+                                                            for p in problems))
+    for p in problems:
+        if asn_partial and str(p.get("source") or "") == "ioda-asn":
+            continue
         lanes = problem_lanes(p)
         if lanes is None:
             unplaced.append(_problem_text(p))
