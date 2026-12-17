@@ -13,6 +13,7 @@ carries the method version (`method_version`).
 |---|---|---|
 | Cable-corridor outage | **assessment** (tier `warning`), the one judgment | `BO-IND-2`, `BO-IND-5` |
 | Country outage (IODA) | observation | `BO-IND-1`, `BO-IND-4` |
+| Region outage (IODA) | observation | `BO-IND-23` |
 | Country censorship rate (OONI) | observation | `BO-IND-3` |
 | Cloudflare Radar outages and verified traffic anomalies | observation | `BO-IND-9`, `BO-IND-10` |
 | BGP hijacks and route leaks | observation | `BO-IND-11`, `BO-IND-12` |
@@ -43,6 +44,13 @@ reaching a network telescope (darknet). All three are one source (`ioda-gatech`)
   It supports a measurement artefact (`BO-H-1C`). Darknet-only dips open in three or more countries at one moment are
   listed once, as a change on the telescope's side.
 - Drops between 20% and 25% are not published alone. They are kept for the corridor check.
+- **`BO-IND-23`** (tier `anomaly`, region outages): IODA's region series (first-level divisions such as states and
+  provinces), read the same way for BGP and active probing (darknet is too thin there). Each run takes IODA's region
+  events of the last 24 hours that started within 3 days (dozens of regions carry an event open for weeks), one
+  incident a region, the 25 highest IODA scores. The line is `BO-IND-1`'s; a fall in active probing alone while BGP
+  holds within 5% is left out. Regions of a country that already has a `BO-IND-1` outage are left out too. IODA gives
+  the region's country but no coordinates, so a region item has no map point. OONI is read by country and is not
+  weighed for a region; the item stays `neutral`. Networks (ASNs) are not read yet: hundreds a day carry an event.
 
 ### What OONI adds
 
@@ -143,7 +151,7 @@ Public and press reports are not outages Blackout measured, and the company has 
   The failure is listed under `collection.problems` in `data/snapshot.json`, the page shows "Incomplete collection",
   and the feed's `health` marks that source `failing` with its last success. A partial failure (one network, one status
   feed) marks it too. **An item that disappears while its source is failing has not been shown to have ended.**
-- **IODA unread:** no country outages and no corridor check. They are unknown, not zero.
+- **IODA unread:** no country or region outages and no corridor check. They are unknown, not zero.
 - **OONI unread:** no censorship rate, and an outage item says OONI was not read and stays `neutral`. It never reads as
   "no blocking". Under 50 measurements is too few to read.
 - **Provider status feed unread:** its items are missing. A feed that was read and is empty means the provider lists

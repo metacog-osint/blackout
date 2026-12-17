@@ -280,6 +280,14 @@ SRC_IODA_ASN = {
 
 OUTAGE_BASELINE = {"id": "ioda-7d-median", "window": "the same hours of the 7 days before the event, per IODA "
                    "datasource; a signal with a baseline median under 20 is left out", "type": "rolling", "version": "2"}
+SRC_IODA_REGION = {
+    **SRC_IODA,
+    "descriptor": "BGP-visible address space and responsive /24s (Trinocular active probing) in one region of a country, "
+                  "against the same hours of the 7 days before.",
+}
+REGION_BASELINE = {"id": "ioda-region-7d-median", "window": "the same hours of the 7 days before the event, per IODA "
+                   "datasource (BGP and active probing); a signal with a baseline median under 20 is left out",
+                   "type": "rolling", "version": "1"}
 ASN_BASELINE = {"id": "ioda-asn-7d-median", "window": "the 7 days before the window, per IODA datasource (BO-IND-6)",
                 "type": "rolling", "version": "1"}
 STATUS_BASELINE = {"id": "bo-ind-7-open-incident",
@@ -324,6 +332,48 @@ def _ooni_window_text(o: dict, win: dict | None) -> str:
                        "probability on it until Verdict has scored this reading.")
     return head + (" Blocking did not rise with the outage (BO-IND-3's line and twice the usual rate), so the drop alone doesn't tell a shutdown (BO-H-1A) from "
                    "a power or physical fault (BO-H-1B).")
+
+
+def _region_features(snapshot: dict, generated: str, valid_until: str, status: str) -> list[dict]:
+    """Outages inside one region of a country (BO-IND-23, ioda_region.py): observations, direction neutral. IODA gives
+    the region's country but no coordinates, so an item names the region and has no map point (precision admin1)."""
+    feats = []
+    for r in snapshot.get("region_outages") or []:
+        if r.get("indicator_id") != "BO-IND-23":
+            continue
+        summary = r["summary"]
+        if r.get("baseline_zscore") is not None:
+            summary += f" z-score {r['baseline_zscore']} against the same 7 days."
+        summary += coverage_text(r.get("coverage") or {}, "anomaly")
+        summary += (" A drop in one region alone doesn't tell a shutdown (BO-H-1A) from a power or physical fault "
+                    "(BO-H-1B); OONI is read by country, so it is not weighed here.")
+        cov = (r.get("coverage") or {}).get("fraction")
+        key = f"{r['country'].lower()}-{r['region_code']}"
+        props = {
+            "contract": CONTRACT, "id": f"blackout:region-outage:{key}:{r['start_time'][:13]}", "program": "blackout",
+            "title": f"{r['region_name']}, {r['country_name']}: " + (
+                f"{ioda.SIGNAL_WORDS[r['single_signal']]} down {r['drop_pct']}%" if r.get("single_signal") in ioda.SIGNAL_WORDS
+                else f"{r['drop_pct']}% connectivity drop") + " (one region)",
+            "summary": summary, "kind": "observation", "tier": "anomaly", "status": status, "msg_type": "new",
+            "human_review": "none", "us_person_data": "none", "status_class": "reported", "product_category": "current",
+            "data_as_of": r["start_time"], "published_at": generated, "valid_until": valid_until,
+            "change_from_prior": "new", "countries": [r["country"]],
+            "pmesii_pt": ["infrastructure", "information"], "ascope": ["structures", "capabilities"],
+            "ie_aspect": ["physical", "informational"], "ncf": ["provide_internet_routing", "operate_core_network"],
+            "requirement_ids": ["BO-PIR-1", "BO-EEI-1"], "warning_problem_id": "BO-WP-1", "indicator_id": "BO-IND-23",
+            "hypothesis_id": "BO-H-1A", "direction": "neutral", "indicator_state": "present", "method_version": METHOD,
+            **({"coverage_fraction": cov} if cov is not None else {}),
+            "precision_class": "admin1", "baseline_ref": REGION_BASELINE,
+            "visual": {"type": "list", "url": f"{SITE}/#region-{key}"},
+            "sources": [{**SRC_IODA_REGION, "accessed_at": generated}],
+        }
+        _rev21(props, f"blackout:region-outage:{key}", start=r.get("start_time"),
+               signal={"name": "IODA signal in the region against the same hours of the 7 days before (the larger "
+                               "drop of BGP and active probing)",
+                       "value": round(100 - r["drop_pct"], 1), "unit": "%", "expected": 100, "tail": "low"},
+               basis="location")
+        feats.append({"type": "Feature", "geometry": None, "properties": props})
+    return feats
 
 
 def _status_source(feed_id: str, link: str | None, generated: str) -> dict:
@@ -1657,8 +1707,8 @@ def problem_lanes(problem: dict) -> set[str] | None:
         return set()
     if any(src == s and text in str(problem.get("error") or "") for s, text in DATA_NOTES):
         return set()
-    if head in ("ioda", "ioda-asn"):
-        return {SRC_IODA["id"]}           # IODA's country outages and its watched networks share the id
+    if head in ("ioda", "ioda-asn", "ioda-region"):
+        return {SRC_IODA["id"]}           # IODA's country outages, regions and watched networks share the id
     if head == "ooni":
         return {SRC_OONI["id"]}
     if head == "radar":
@@ -1935,6 +1985,9 @@ def build_feed(snapshot: dict) -> dict:
 
     if folded:
         features.append(_telescope_feature(folded, generated, valid_until, status))
+
+    # 2b. Outages inside one region of a country (BO-IND-23): no map point, as IODA gives no region coordinates.
+    features += _region_features(snapshot, generated, valid_until, status)
 
     # 3. OONI anomaly rates at or above BO-IND-3 not already folded into an outage reading. A 7-day rate against a
     #    fixed 15% line is a standing condition (Iran, Russia and Myanmar meet it every day), so tier routine.
