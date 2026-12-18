@@ -140,7 +140,9 @@ advisory for satellite communications in force then.
 - Hours that were not read are named and never called quiet.
 
 It is a fact measured at the same time, not evidence of a cause. It is in `data/space-weather.json` and not in the feed:
-it changes no item, direction, hypothesis or source health. How often country drops fall in G3 storms anyway is in
+it changes no item, direction, hypothesis or source health. How often country drops fall in G3 storms anyway was
+counted from March 2022 to 15 December 2026 by a rule fixed beforehand: no more often than chance, in all countries and
+in high-latitude ones. The rule and every count are in
 [docs/space-weather-base-rate.md](../docs/space-weather-base-rate.md).
 
 ## Power, ground stops and reports
