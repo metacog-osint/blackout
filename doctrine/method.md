@@ -127,6 +127,24 @@ artefact or unsupported claim (`BO-H-3D`).
 hours on two runs in a row (`BO-IND-21`), or Starlink worldwide under 60% of an hour's normal (`BO-IND-22`). It is the
 network's traffic, not its users, and is not called an outage.
 
+## Space weather beside outages (page only)
+
+The page shows the space weather measured in a row's own hours, read from Noisefloor's published files (contract
+`nf-swx/1`): the highest 3-hour window on NOAA's G, R and S scales that meets those hours, and any ICAO space weather
+advisory for satellite communications in force then.
+
+- An open report from a satellite provider (Starlink, Viasat), Starlink's network when IODA shows it down, and a flagged
+  satellite traffic drop show the levels whatever they are.
+- A country outage shows them only when a window in its hours reached G3 (Kp 7- or more), with NOAA's own words on power
+  systems at that level.
+- Hours that were not read are named and never called quiet.
+
+It is a fact measured at the same time, not evidence of a cause. It is in `data/space-weather.json` and not in the feed:
+it changes no item, direction, hypothesis or source health. How often country drops fall in G3 storms anyway was
+counted from March 2022 to 15 December 2026 by a rule fixed beforehand: no more often than chance, in all countries and
+in high-latitude ones. The rule and every count are in
+[docs/space-weather-base-rate.md](../docs/space-weather-base-rate.md).
+
 ## Power, ground stops and reports
 
 - **Zaporizhzhya** (`BO-IND-13`): the IAEA's newest numbered update says the plant has no off-site power or a single
