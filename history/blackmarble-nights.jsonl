@@ -942,3 +942,6 @@
 {"city":"kharkiv","date":"2026-12-16","mean":1.148,"clear":0.399,"pixels":14400,"product":"VJ146A2_NRT"}
 {"city":"kyiv","date":"2026-12-16","mean":1.959,"clear":0.0,"pixels":14400,"product":"VJ146A2_NRT"}
 {"city":"yangon","date":"2026-12-16","mean":1.648,"clear":0.191,"pixels":9600,"product":"VJ146A2_NRT"}
+{"city":"beirut","date":"2026-12-17","mean":6.588,"clear":0.69,"pixels":11136,"product":"VJ146A2_NRT"}
+{"city":"damascus","date":"2026-12-17","mean":5.891,"clear":1.0,"pixels":11040,"product":"VJ146A2_NRT"}
+{"city":"gaza","date":"2026-12-17","mean":7.334,"clear":0.864,"pixels":10848,"product":"VJ146A2_NRT"}
