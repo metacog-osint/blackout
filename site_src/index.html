@@ -646,6 +646,26 @@
         USSPACECOM. Not for operational use.</p>
     </section>
 
+    <section class="card" aria-labelledby="m-swx-h" data-keys="swx" data-tab="method">
+      <h2 id="m-swx-h" class="card-h">Space weather beside outages</h2>
+      <p>Space weather can disturb satellite links, HF radio and power grids, so some rows say what was measured in their
+        own hours, from <a href="https://noisefloor.theintelligence.company/space">Noisefloor</a>'s published files. The
+        levels are NOAA's three scales, each from 1 (minor) to 5 (extreme): <strong>G</strong> geomagnetic storms, from
+        the 3-hour planetary Kp index; <strong>R</strong> radio blackouts, from solar X-ray flares; and
+        <strong>S</strong> solar radiation storms, from protons at geostationary orbit. The row gives the highest
+        3-hour window that meets its hours, and any ICAO space weather advisory for satellite communications in force
+        then.</p>
+      <p>An open report from a satellite provider (Starlink, Viasat) and a flagged drop in satellite traffic show the
+        levels whatever they are, below 1 included. A country outage shows them only when a window in its hours reached
+        G3 (strong) or higher, with NOAA's own words on what that level can do to power systems. Hours that could not be
+        read are named and never called quiet.</p>
+      <p>This is what was measured at the same time, not evidence of a cause. It is on this page only: it is not in the
+        feed, and it changes no item, direction or hypothesis. Blackout has no lane for services that depend on HF radio,
+        so none is shown.</p>
+      <p id="swx-base-rate">@@BASE@@</p>
+      <p class="credits">Space weather: NOAA Space Weather Prediction Center; Kp index, GFZ Potsdam (CC BY 4.0); ICAO space weather advisories, credited to the centre that issued each; collected by Noisefloor (noisefloor.theintelligence.company).</p>
+    </section>
+
     <section class="card" aria-labelledby="m-trend-h">
       <h2 id="m-trend-h" class="card-h">Daily series for trends</h2>
       <p>Each run also reads the last 60 days again from IODA's and Cloudflare Radar's own archives and publishes a

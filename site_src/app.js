@@ -1,5 +1,6 @@
 // Blackout page: reads data/snapshot.json, data/feed.geojson (tic-feed/2) and data/method.json, and draws ten tabs;
-// data/trends.json is read when the Trends tab is first shown, data/satcom-noisefloor.json once the Satellite tab is drawn.
+// data/trends.json is read when the Trends tab is first shown, data/satcom-noisefloor.json once the Satellite tab is drawn;
+// data/space-weather.json with them on a live build (what space weather was measured in a row's own hours).
 // Rules kept here: feed text is always inserted as text (no HTML strings); no inline styles (CSP); measurements are
 // never called judgments, and provider and Cloudflare items are labelled as their own reports; times go through
 // tic-time.js. The map (MapLibre, map.js) loads only when the Overview is first shown.
@@ -63,7 +64,7 @@ function joinNodes(parts, sep = " · ") {
 }
 
 // ---------------------------------------------------------------- data
-const S = { snap: null, feed: null, method: null, shapes: null, feats: [], map: null, mapLoading: null, mapFailed: false,
+const S = { snap: null, swx: null, feed: null, method: null, shapes: null, feats: [], map: null, mapLoading: null, mapFailed: false,
   layers: { outages: true, ooni: true, radar: true, power: true, routing: true, corridors: true, tips: true }, selected: null };
 
 async function getJSON(url, optional) {
@@ -272,6 +273,41 @@ function ackLine(o) {
   kids.push(". Context only; an order does not by itself show that it caused this drop.");
   return muted(...kids);
 }
+// Space weather measured in a row's own hours (data/space-weather.json, blackout/space_weather.py, from Noisefloor):
+// a fact beside the row on this page only, never in the feed and never a cause. Hours not read are said, never quiet.
+const SWX_NAME = { G: "geomagnetic storm", R: "radio blackout", S: "solar radiation storm" };
+function swxLevel(k, x) {
+  if (!x) return `${SWX_NAME[k]} level not read for these hours`;
+  const detail = k === "G" ? `Kp ${x.kp}${x.estimated ? ", estimated" : ""}` : k === "R" ? x.class_max && `largest flare ${x.class_max}` : x.pfu_max != null && `${x.pfu_max} pfu`;
+  const level = x.level > 0 ? h("strong", {}, `${k}${x.level} ${SWX_NAME[k]}`) : `${SWX_NAME[k]} below ${k}1`;
+  return h("span", {}, level, detail ? ` (${detail})` : "", x.level > 0 ? [" in the 3 hours from ", timeEl(x.start)] : null,
+    x.read_from ? [", read only from ", timeEl(x.read_from)] : null, x.read_to ? [", read only to ", timeEl(x.read_to)] : null);
+}
+function swxAdvisory(r) {
+  const a = r.satcom_advisories;
+  if (!a) return "ICAO's satellite-communications advisories for these hours are not on file.";
+  const from = r.advisories_from ? [" (on file from ", timeEl(r.advisories_from), ")"] : "";
+  if (!a.length) return ["No ICAO satellite-communications advisory in these hours", from, "."];
+  return [a.map((x) => `ICAO advisory ${x.id}: ${x.text || `${x.centre_name || "a centre"}, ${x.level_name || "level not stated"}`} `), from];
+}
+function swxRow(key) { return (S.swx && S.swx.rows && S.swx.rows[key]) || null; }
+function swxLine(key, lead) {
+  const r = swxRow(key);
+  if (!r) return null;
+  return muted(`${lead}: `, joinNodes(["G", "R", "S"].map((k) => swxLevel(k, r[k])), "; "), ". ", swxAdvisory(r),
+    r.power ? [` NOAA on power systems at G${r.G.level}: \u201c${r.power}\u201d`] : null,
+    " Measured at the same time, not a cause (", h("a", { href: "#method/swx" }, "how often they coincide"), "). From ",
+    ext(S.swx.page, "Noisefloor"), ".");
+}
+function swxNow() {
+  if (!S.swx) return null;
+  const n = S.swx.now;
+  if (!n) return muted("Space weather: no current reading at this collection.");
+  return muted("Space weather, read ", timeEl(n.at), ": ", ["G", "R", "S"].filter((k) => n.levels[k]).map((k) => `${SWX_NAME[k]} ${n.levels[k].text}`).join(", "), ". ",
+    n.satcom ? n.satcom + " " : "", "From ", ext(S.swx.page, "Noisefloor"), ".");
+}
+const SATELLITE_FEEDS = ["starlink", "viasat-mss"];  // space_weather.py's list
+
 function catName(code) {
   const t = S.snap && S.snap.testlists;
   return ((t && t.legend && t.legend[code]) || {}).name || code;
@@ -305,6 +341,7 @@ function outageRow(o) {
       related ? muted("Context (does not change the assessment): " + related) : null,
       ponLine(p),
       stopLine(o.country),
+      swxLine(`outage:${o.id}`, "Space weather in this outage's hours"),
       ackLine(o),
       findingsLine(o),
       useLine(o.country),
@@ -414,6 +451,7 @@ function incidentRow(i) {
       i.updated_at ? ["last update ", timeEl(i.updated_at)] : null, i.updates ? plural(i.updates, "update") : null, i.service || null,
       ext(i.link, "provider's page")])),
       where.length ? muted("Affected, as the provider lists them: " + where.slice(0, 12).join(", ") + (where.length > 12 ? ` and ${where.length - 12} more` : "")) : null,
+      swxLine(`provider:${i.feed}:${i.incident_id}`, "Space weather since this report began"),
       i.long_running ? muted(`Still open on ${i.provider_label}'s page, with no update in ${i.quiet_days} days: listed as long-running, not counted as current.`) : null],
     p });
 }
@@ -523,14 +561,16 @@ function watchRow(w) {
         r.ioda_events ? badge(`${r.ioda_events} IODA event(s)`, "warn") : null),
       h("p", { class: "line muted" }, `BGP ${pctDrop(r.bgp_drop_pct)}` + (r.bgp_zscore != null ? ` (z ${r.bgp_zscore})` : "") +
         ` · probing ${pctDrop(r.probing_drop_pct)}` + (r.probing_zscore != null ? ` (z ${r.probing_zscore})` : "")),
-      h("p", { class: "line muted" }, "Window to ", timeEl(r.window_end), ` (${r.window_basis})`));
+      h("p", { class: "line muted" }, "Window to ", timeEl(r.window_end), ` (${r.window_basis})`),
+      r.provider === "starlink" ? swxNow() : null);
   }
   return row({ keys: [r.asn, r.provider], tab: "providers", cls: hit ? "warn" : "", title: `${r.label} (${r.asn})`,
     badges: [hit ? kindBadge(p) : null, badge(pctDrop(r.drop_pct), hit ? "danger" : ""), hit ? badge("BO-IND-6", "doc") : null,
       r.ioda_events ? badge(`${r.ioda_events} IODA event(s)`, "warn") : null],
     lines: [muted(`${r.asn_name || ""} · BGP ${pctDrop(r.bgp_drop_pct)}` + (r.bgp_zscore != null ? ` (z ${r.bgp_zscore})` : "") +
         ` · probing ${pctDrop(r.probing_drop_pct)}` + (r.probing_zscore != null ? ` (z ${r.probing_zscore})` : "")),
-      muted("Window ", timeEl(r.window_start), " to ", timeEl(r.window_end), ` (${r.window_basis})`)],
+      muted("Window ", timeEl(r.window_start), " to ", timeEl(r.window_end), ` (${r.window_basis})`),
+      swxLine(`asn:${r.asn}`, "Space weather in these hours")],
     p });
 }
 
@@ -539,6 +579,7 @@ function feedRow(f) {
   return h("div", { class: "feed", "data-keys": keyOf("provider-" + f.id) + " " + keyOf(f.provider), "data-tab": "providers" },
     h("div", { class: "feed-h" }, h("strong", {}, f.label), state, badge(`grade ${f.grade}`)),
     h("p", { class: "line muted" }, f.publisher, " · ", ext(f.page, "status page") || "no page"),
+    SATELLITE_FEEDS.includes(f.id) ? swxNow() : null,
     f.note ? h("details", { class: "feed-note" }, h("summary", {}, "About this feed"), h("p", { class: "line muted" }, f.note)) : null);
 }
 
@@ -1214,7 +1255,9 @@ function renderSatNow(sat) {
       unread.length ? ` ${unread.join(" and ")} could not be read for every network this run (see the banner).` : ""),
     satShortNote(t),
     rows.length ? table("Satellite traffic now, lowest first", ["Network", "Where", "Now, % of normal", "Against the same weekday (BO-IND-21)", "Hours (now)"], rows)
-      : emptyNote("No satellite network had a measurable series this run."));
+      : emptyNote("No satellite network had a measurable series this run."),
+    ...satNowRows(sat).map(({ r, cc, share }) => swxLine(`satcom:${r.asn}:${cc || "world"}`,
+      `Space weather in the hours of ${r.operator}'s drop ${cc ? "in " + ((share && share.name) || countryName(cc)) : "worldwide"}`)).filter(Boolean));
   return rows.length;
 }
 // What Noisefloor measured in Starlink's countries (data/satcom-noisefloor.json, blackout/noisefloor_context.py):
@@ -1888,6 +1931,8 @@ try {
   S.feed = feed;
   S.feats = (feed && feed.features) || [];
   S.method = method;
+  const swx = snap.mode === "live" ? await getJSON("data/space-weather.json", true) : null;
+  S.swx = swx && swx.format === "blackout-space-weather/1" ? swx : null;
   render();
   route();
   if (!$("panel-overview").hidden) ensureMap();

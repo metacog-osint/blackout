@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from blackout import acknowledged, archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, ioda_region, itu, netblocks, noisefloor_context, odin, ooni, quarters, radar, satcom, status_feeds, stop, trends  # noqa: E402
+from blackout import acknowledged, archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, ioda_region, itu, netblocks, noisefloor_context, odin, ooni, quarters, radar, satcom, space_weather, status_feeds, stop, trends  # noqa: E402
 from tic_doctrine import contract, history, registers, tips as doctrine_tips  # noqa: E402
 from tic_doctrine import feeds as tic_feeds  # noqa: E402
 
@@ -336,7 +336,7 @@ def build_snapshot(raw: dict | None = None) -> dict:
 
 
 SOURCE_BUDGET_S = 300   # one source's whole read: a backstop over each module's own deadline (24 Nov 2026)
-SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 180, "ioda-region": 120, "noisefloor": 60, "geo-fleet": 60}  # by problem name. SATCOM: 117
+SOURCE_BUDGETS_S: dict[str, float] = {"satcom": 480, "ioda-asn": 180, "ioda-region": 120, "noisefloor": 60, "space-weather": 60, "geo-fleet": 60}  # by problem name. SATCOM: 117
 #   one-series Radar requests with 429 waits; 162 s in a local live run (24 Nov 2026), and collections reached 818 s.
 #   IODA ASN watch: two IODA reads a network, the five networks at once; 5.8 s when IODA answers at once, but an
 #   uncached read took about 43 s from 13 Dec 2026, and the old 90 s budget let it go (asn_watch.DEADLINE_S).
@@ -350,7 +350,7 @@ COLLECT_BUDGET_S = 900  # every source together. update.yml's job stops at 20 mi
 # sources after it: in four runs of 26 Nov 2026 a hung IODA (ioda-asn 300 s) and EIA's 180 s deadline left FAA,
 # Bluesky, GDELT, Citizen Lab, tips, NetBlocks and trends unread or cut short.
 COLLECT_ORDER = ("ioda", "ooni-window", "ooni-findings", "ooni", "ioda-asn", "ioda-region", "status", "radar", "radar:bgp", "satcom", "stop", "odin",
-                 "blackmarble", "faa", "bluesky", "gdelt", "citizenlab", "tips", "netblocks", "trends", "noisefloor", "geo-fleet")
+                 "blackmarble", "faa", "bluesky", "gdelt", "citizenlab", "tips", "netblocks", "trends", "noisefloor", "space-weather", "geo-fleet")
 RESERVE_S = 10.0                      # every source but trends took 0.1-10.6 s in the runs of 25-26 Nov 2026
 # satcom: 115-191 s in the runs of 16 Dec 2026; the 17:29Z run left it 138 s after IODA's two lanes and it was let go.
 RESERVES_S: dict[str, float] = {"trends": 120.0, "satcom": 180.0}  # trends: 12-61 s, reading IODA and Radar again; IODA's read
@@ -475,6 +475,7 @@ def collect(live: bool = False) -> dict:
     gdelt_new = None  # the GDELT files read this run, in full, for the retention archive (never published)
     trends_doc = None  # the 60-day daily series per country (data/trends.json); live runs only
     noisefloor_doc = None  # Noisefloor's readings beside Starlink's countries (page only); live runs only
+    swx_doc = None  # space weather in the outages' own hours (page only); live runs only
     geo_fleet_doc = None  # Orbit's GEO region events for GEO operators' satellites (page only); live runs only
     netblocks_doc = None  # every NetBlocks post, parsed (data/netblocks.json); live runs only
     if not live:
@@ -683,6 +684,12 @@ def collect(live: bool = False) -> dict:
             except Exception as exc:
                 print(f"[blackout:collect] Noisefloor not read; no context on the Satellite tab: {exc}", file=sys.stderr)
                 noisefloor_doc = noisefloor_context.failed(now, exc)
+        # Space weather in the hours of each outage and satellite report (page only), failures in its own document.
+        try:
+            swx_doc = budget.run("space-weather", space_weather.fetch, now, snap)
+        except Exception as exc:
+            print(f"[blackout:collect] Noisefloor's space weather not read; no context beside outages: {exc}", file=sys.stderr)
+            swx_doc = space_weather.failed(now, exc)
         # Orbit's GEO region events for the GEO operators' satellites (page only), failures likewise in its own document.
         try:
             geo_fleet_doc = budget.run("geo-fleet", geo_fleet.fetch, now)
@@ -736,6 +743,11 @@ def collect(live: bool = False) -> dict:
         nf_path.write_text(_compact(noisefloor_doc), encoding="utf-8", newline="\n")
     elif nf_path.exists():
         nf_path.unlink()
+    swx_path = data_dir / space_weather.NAME
+    if swx_doc:
+        swx_path.write_text(_compact(swx_doc), encoding="utf-8", newline="\n")
+    elif swx_path.exists():
+        swx_path.unlink()
     gf_path = data_dir / geo_fleet.NAME
     if geo_fleet_doc:
         gf_path.write_text(_compact(geo_fleet_doc), encoding="utf-8", newline="\n")
@@ -860,6 +872,11 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
         files[f"data/{noisefloor_context.NAME}"] = nf_src.read_text(encoding="utf-8")
     elif (root / "site" / "data" / noisefloor_context.NAME).exists():
         (root / "site" / "data" / noisefloor_context.NAME).unlink()
+    swx_src = root / "data" / space_weather.NAME  # space weather beside outages and satellite reports; live runs only
+    if snap.get("mode") == "live" and swx_src.exists():
+        files[f"data/{space_weather.NAME}"] = swx_src.read_text(encoding="utf-8")
+    elif (root / "site" / "data" / space_weather.NAME).exists():
+        (root / "site" / "data" / space_weather.NAME).unlink()
     gf_src = root / "data" / geo_fleet.NAME  # GEO fleets and Orbit's events, for the Satellite tab; live runs only
     if snap.get("mode") == "live" and gf_src.exists():
         files[f"data/{geo_fleet.NAME}"] = gf_src.read_text(encoding="utf-8")

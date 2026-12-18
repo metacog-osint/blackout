@@ -1,0 +1,20 @@
+{
+ "recorded_at": "2026-12-16T17:45:05Z",
+ "source": "Noisefloor, The Intelligence Company",
+ "credit": "Space weather: NOAA Space Weather Prediction Center; Kp index, GFZ Potsdam (CC BY 4.0); ICAO space weather advisories, credited to the centre that issued each; collected by Noisefloor (noisefloor.theintelligence.company).",
+ "licence": "NOAA: US Government work, public domain. Kp: GFZ Potsdam, CC BY 4.0. Advisories: the ICAO centres named in each.",
+ "files": {
+  "current.json": {
+   "url": "https://noisefloor.theintelligence.company/data/swx/current.json",
+   "cut": "the keys the reader uses"
+  },
+  "history.json": {
+   "url": "https://noisefloor.theintelligence.company/data/swx/history.json",
+   "cut": "two storms and the days from 1 Dec 2026"
+  },
+  "scales.json": {
+   "url": "https://noisefloor.theintelligence.company/data/swx/scales.json",
+   "cut": "whole"
+  }
+ }
+}
