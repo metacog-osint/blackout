@@ -642,7 +642,10 @@ class TestTipsAndJudgments(unittest.TestCase):
         ir = next(f["properties"] for f in fc["features"] if f["properties"]["id"].startswith("blackout:outage:ir"))
         self.assertIn("Acknowledged: a government order", ir["summary"])
         self.assertEqual(ir["direction"], "neutral")  # the mark changes no judgment
-        self.assertEqual(acknowledged.load(), [])  # the committed register parses
+        register = acknowledged.load()  # the committed register parses
+        self.assertTrue(all(r["url"].startswith("https://www.mha.gov.in/") for r in register))
+        self.assertEqual([r["issued"] for r in acknowledged.orders_for(register, "IN", "2026-10-10T03:00:00Z", 60)], ["2026-10-09"])
+        self.assertEqual(acknowledged.orders_for(register, "IN", "2026-10-11T03:00:00Z", 60), [])
 
     def test_findings_link_by_country_and_overlapping_dates(self):
         payload = json.loads((ROOT / "tests" / "fixtures" / "ooni_findings" / "findings_2026-12-15.json").read_text(encoding="utf-8"))
