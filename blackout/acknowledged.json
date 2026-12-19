@@ -1,3 +1,20 @@
 {
-  "orders": []
+  "orders": [
+    {
+      "country": "IN",
+      "title": "Order No. 22016/12/2019-CIS-IV, Ministry of Home Affairs: suspend mobile internet services (all technologies) from 0900 to 2100 hrs on 2 October 2026 within 1.5 km of Jantar Mantar, New Delhi",
+      "url": "https://www.mha.gov.in/files/circulars_documents/InternetSuspension_02102026.pdf",
+      "issued": "2026-10-02",
+      "start": "2026-10-02",
+      "end": "2026-10-02"
+    },
+    {
+      "country": "IN",
+      "title": "Order No. 22016/12/2019-CIS-IV/1, Ministry of Home Affairs: suspend mobile internet services (all technologies) from 2200 hrs on 9 October to 2200 hrs on 10 October 2026 within 4 km of the Janpath-Kartavya Path crossing, New Delhi",
+      "url": "https://www.mha.gov.in/files/circulars_documents/InternetSus_09102026.pdf",
+      "issued": "2026-10-09",
+      "start": "2026-10-09",
+      "end": "2026-10-10"
+    }
+  ]
 }
