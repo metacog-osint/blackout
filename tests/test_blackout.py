@@ -199,6 +199,8 @@ class TestDoctrineAndBuild(unittest.TestCase):
             self.assertIn("data/feed.geojson", files)
             self.assertIn("index.html", files)
             self.assertIn("tic-time.js", files)
+            self.assertIn("tic-swx.js", files)
+            self.assertIn("tic-swx.css", files)
             self.assertEqual(blackout_cli.check_all(tmp), [])
             # The map's own files: Natural Earth land for every country, shapes only for the countries drawn, the
             # method register, the house bar and vendored MapLibre with its licence (page rebuilt 12 Nov 2026).
@@ -238,7 +240,8 @@ class TestDoctrineAndBuild(unittest.TestCase):
         self.assertNotIn("unsafe-inline", csp)
         # OpenFreeMap tiles for the map; COP's health check for the house bar's freshness dots (tic-nav v2.0)
         self.assertEqual(sorted(set(re.findall(r"https://[^\s;]+", csp))),
-                         ["https://cop.theintelligence.company", "https://tiles.openfreemap.org"])
+                         ["https://cop.theintelligence.company", "https://noisefloor.theintelligence.company",
+                          "https://tiles.openfreemap.org"])
         self.assertIn('data-health="on"', page)
         # "Elsewhere today" (tic-related.js from the hub): a hidden card the module fills from COP's index
         self.assertIn('<section class="card" id="tic-related" hidden></section>', page)

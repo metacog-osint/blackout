@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="tic-shell.css">
 <link rel="stylesheet" href="tic-time.css">
+<link rel="stylesheet" href="tic-swx.css">
 <link rel="alternate" type="application/geo+json" title="Blackout feed (GeoJSON)" href="data/feed.geojson">
 <link rel="alternate" type="application/atom+xml" title="Blackout: new items and level changes" href="feeds/feed.xml">
 <link rel="alternate" type="application/feed+json" title="Blackout: new items and level changes" href="feeds/feed.json">
@@ -19,6 +20,7 @@
 <link rel="stylesheet" href="tic-related.css">
 <link rel="stylesheet" href="tic-fold.css">
 <script src="tic-time.js"></script>
+<script src="tic-swx.js" defer></script>
 <script src="tic-nav.js" defer data-current="blackout" data-health="on"></script>
 <script src="tic-related.js" defer></script>
 <script src="tic-fold.js" defer></script>
@@ -84,6 +86,7 @@
     <h2 class="sr-only">Overview</h2>
     <div class="tiles tic-tiles" id="tiles"></div>
     <p class="quiet" id="quiet" hidden></p>
+    <p data-tic-swx data-effect="satcom" hidden></p>
 
     <section class="card map-card" aria-labelledby="map-h">
       <div class="map-tools">
