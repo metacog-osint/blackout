@@ -55,7 +55,7 @@ def _budgets(stack, total, per_source, reserve, trends_reserve):
     stack.enter_context(mock.patch.object(blackout_cli, "RESERVES_S", {"trends": trends_reserve}, create=True))
 
 
-def _empty_trends(now=None, netblocks_posts=None, satcom_daily=None):
+def _empty_trends(now=None, netblocks_posts=None, satcom_daily=None, previous=None):
     return trends.build([], [], [], NOW, [], netblocks_posts=netblocks_posts, satcom_daily=satcom_daily), []
 
 

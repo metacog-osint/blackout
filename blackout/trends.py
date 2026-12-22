@@ -51,6 +51,8 @@ day is lost when it leaves the window.
 from __future__ import annotations
 
 import json
+import time
+import urllib.error
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
@@ -65,6 +67,10 @@ IODA_LIMIT = 5000        # per call; a full page means the answer may be cut sho
 IODA_CHUNK_DAYS = 27     # IODA refuses a window over 28 days without entityCode filters (HTTP 400, seen 17 Dec 2026:
                          # "time window must not exceed 28 days without a specific entityCode filter"), so the
                          # DAYS-day read is sent in windows of this many days and the events are merged
+IODA_TRIES = 3           # reads of one IODA window before the run gives up on it (timeouts and dropped connections)
+IODA_PAUSE_S = (5.0, 15.0)   # waits before the second and third try
+IODA_RETRY_BUDGET_S = 150.0  # no new try starts after this long into the IODA read
+IODA_FIELDS = ("episodes", "hours", "hours_by_signal", "max_score")   # a day's IODA fields, carried when IODA is not read
 EPISODE_SIGNALS = ("bgp", "ping-slash24", "merit-nt")
 HOURS_SIGNALS = ("bgp", "ping-slash24")   # BO-IND-1's signals; darknet alone never makes an outage hour
 RADAR_LIMIT = 1000
@@ -121,6 +127,49 @@ def ioda_bursts(events: list[dict]) -> dict[tuple[int, str], int]:
             continue
         bins.setdefault(key, set()).add(str(ev.get("location")))
     return {k: len(v) for k, v in bins.items() if len(v) >= BURST_COUNTRIES}
+
+
+def _transient(exc: BaseException) -> bool:
+    """A read that failed by waiting too long or by a dropped connection, which a second try may get past."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return False
+    return isinstance(exc, OSError)  # TimeoutError, URLError and ConnectionError are all OSErrors
+
+
+def ioda_retrying(fetch, tries: int = IODA_TRIES, pause=IODA_PAUSE_S, budget_s: float = IODA_RETRY_BUDGET_S,
+                  sleep=time.sleep, clock=time.monotonic):
+    """`fetch` that tries a transient failure again after a pause, while `budget_s` from its first call allows. The
+    last error is raised when every try fails."""
+    start = clock()
+
+    def get(url):
+        for attempt in range(tries):
+            try:
+                return fetch(url)
+            except Exception as exc:  # noqa: BLE001
+                wait = pause[min(attempt, len(pause) - 1)]
+                if attempt == tries - 1 or not _transient(exc) or clock() - start + wait > budget_s:
+                    raise
+                sleep(wait)
+        raise AssertionError("unreachable")
+    return get
+
+
+def carried_ioda(previous: dict | None, first_day: str) -> tuple[dict, dict] | None:
+    """({cc: {day: IODA fields}}, info) from the last published trends document, for the days it holds that the new
+    series still covers; None when it has no IODA read of its own to carry."""
+    if not isinstance(previous, dict) or previous.get("format") != FORMAT or previous.get("mode") != "live":
+        return None
+    if not (previous.get("read") or {}).get("ioda"):
+        return None
+    out: dict[str, dict[str, dict]] = {}
+    for cc, c in (previous.get("countries") or {}).items():
+        for day, r in ((c or {}).get("days") or {}).items():
+            if day >= first_day and isinstance(r, dict) and any(k in r for k in IODA_FIELDS):
+                out.setdefault(cc, {})[day] = {k: r[k] for k in IODA_FIELDS if k in r}
+    info = {"generated_at": previous.get("generated_at"), "through_day": previous.get("today"),
+            "bursts_left_out": (previous.get("notes") or {}).get("ioda_bursts_left_out") or []}
+    return out, info
 
 
 def ioda_daily(events: list[dict], first: float, last: float, bursts: dict | None = None
@@ -278,14 +327,17 @@ def _sum_window(days: dict[str, dict], dates: list[str], read: dict) -> dict:
 
 def build(ioda_events: list[dict] | None, radar_outages: list[dict] | None, radar_anomalies: list[dict] | None,
           now: datetime, problems: list[dict] | None = None, days: int = DAYS,
-          netblocks_posts: list[dict] | None = None, satcom_daily: dict | None = None) -> dict:
-    """The trends document. Inputs that are None were not read: their fields are null throughout."""
+          netblocks_posts: list[dict] | None = None, satcom_daily: dict | None = None,
+          ioda_carry: tuple[dict, dict] | None = None) -> dict:
+    """The trends document. Inputs that are None were not read: their fields are null throughout. `ioda_carry`
+    (carried_ioda) stands in for ioda_events that were not read: the last run's IODA days, marked `ioda_carried`."""
     now = now.astimezone(timezone.utc)
     today = _midnight(now)
     first_dt = today - timedelta(days=days - 1)
     first, last = first_dt.timestamp(), now.timestamp()
     dates = [(first_dt + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(days)]
-    read = {"ioda": ioda_events is not None, "radar_outages": radar_outages is not None,
+    ioda_carry = ioda_carry if ioda_events is None else None
+    read = {"ioda": ioda_events is not None or ioda_carry is not None, "radar_outages": radar_outages is not None,
             "radar_anomalies": radar_anomalies is not None, "netblocks": netblocks_posts is not None,
             "satcom": satcom_daily is not None}
     by_cc: dict[str, dict[str, dict]] = {}
@@ -293,7 +345,11 @@ def build(ioda_events: list[dict] | None, radar_outages: list[dict] | None, rada
     for cc, ds in (ioda_daily(ioda_events, first, last, bursts) if ioda_events is not None else {}).items():
         for d, r in ds.items():
             by_cc.setdefault(cc, {}).setdefault(d, {}).update(r)
-    notes: dict = {"ioda_bursts_left_out": [
+    if ioda_carry is not None:
+        for cc, ds in ioda_carry[0].items():
+            for d, r in ds.items():
+                by_cc.setdefault(cc, {}).setdefault(d, {}).update(r)
+    notes: dict = {"ioda_bursts_left_out": ioda_carry[1]["bursts_left_out"] if ioda_carry is not None else [
         {"start": datetime.fromtimestamp(t, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "datasource": ds,
          "countries": n} for (t, ds), n in sorted(bursts.items()) if first <= t < last]}
     if radar_outages is not None or radar_anomalies is not None:
@@ -313,7 +369,7 @@ def build(ioda_events: list[dict] | None, radar_outages: list[dict] | None, rada
     through = (today - timedelta(days=1)).strftime("%Y-%m-%d")
     complete = dates[:-1]  # today is still open
     standing: dict[str, list[dict]] = {}
-    if ioda_events is not None:
+    if read["ioda"]:
         for cc, ds in by_cc.items():
             marked, runs = standing_runs(ds, dates)
             for d in marked:
@@ -344,10 +400,14 @@ def build(ioda_events: list[dict] | None, radar_outages: list[dict] | None, rada
     totals = {str(w): {"current": _world(by_cc, complete[-w:], read),
                        "previous": _world(by_cc, complete[-2 * w:-w], read)}
               for w in WINDOWS if 2 * w <= len(complete)}
+    carried = ({"from_generated_at": ioda_carry[1]["generated_at"], "through_day": ioda_carry[1]["through_day"],
+                "note": "IODA was not read this run; its days are the last good run's, and days after through_day "
+                        "have no IODA rows."} if ioda_carry is not None else None)
     return {
         "format": FORMAT,
         "mode": "live",
         "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "ioda_carried": carried,
         "first_day": dates[0], "through": through, "today": dates[-1],
         "windows": list(WINDOWS),
         "read": read,
@@ -456,14 +516,18 @@ def _netblocks_usual(posts: list[dict], before: str) -> dict[str, float]:
 
 
 def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_get, radar_fetch=radar._get,
-          netblocks_posts: list[dict] | None = None, satcom_daily: dict | None = None) -> tuple[dict, list[dict]]:
+          netblocks_posts: list[dict] | None = None, satcom_daily: dict | None = None,
+          previous=None, ioda_pause=IODA_PAUSE_S) -> tuple[dict, list[dict]]:
     """(trends document, problems), reading IODA and Radar for the last `days` UTC days. A source that fails is
     not read (null fields) and is listed. The IODA read waits up to ioda.TIMEOUT_S (its 30 s read timed out in the
-    16 Dec 2026 16:37Z run, while IODA took 28-67 s to answer uncached queries)."""
+    16 Dec 2026 16:37Z run, while IODA took 28-67 s to answer uncached queries). A timed-out or dropped read is tried
+    again (ioda_retrying). If IODA is still not read, `previous()` (the last published trends document) supplies its
+    IODA days, marked ioda_carried, so one slow answer does not empty the series."""
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     first_dt = _midnight(now) - timedelta(days=days - 1)
     problems: list[dict] = []
-    ioda_events = radar_out = radar_anom = None
+    ioda_events = radar_out = radar_anom = ioda_carry = None
+    ioda_fetch = ioda_retrying(ioda_fetch, pause=ioda_pause)
     try:
         merged: dict[tuple, dict] = {}
         lo, until = int(first_dt.timestamp()), int(now.timestamp())
@@ -484,6 +548,12 @@ def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_g
         ioda_events = list(merged.values())
     except Exception as exc:  # noqa: BLE001 - listed, and the series says IODA was not read
         problems.append({"source": "trends:ioda", "error": f"{type(exc).__name__}: {exc}"[:200]})
+        if previous is not None:
+            try:
+                ioda_carry = carried_ioda(previous(), first_dt.strftime("%Y-%m-%d"))
+            except Exception as exc2:  # noqa: BLE001
+                ioda_carry = None
+                problems.append({"source": "trends:ioda-carry", "error": f"{type(exc2).__name__}: {exc2}"[:200]})
     rng = urllib.parse.urlencode({"dateStart": first_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                   "dateEnd": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "format": "json",
                                   "limit": RADAR_LIMIT})
@@ -501,7 +571,7 @@ def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_g
         except Exception as exc:  # noqa: BLE001
             problems.append({"source": f"trends:{key.replace('_', '-')}",
                              "error": f"{type(exc).__name__}: {exc}"[:200]})
-    return build(ioda_events, radar_out, radar_anom, now, problems, days, netblocks_posts, satcom_daily), problems
+    return build(ioda_events, radar_out, radar_anom, now, problems, days, netblocks_posts, satcom_daily, ioda_carry), problems
 
 
 def settled_rows(doc: dict, now: datetime | None = None) -> list[dict]:
@@ -510,7 +580,7 @@ def settled_rows(doc: dict, now: datetime | None = None) -> list[dict]:
     if not isinstance(doc, dict) or doc.get("format") != FORMAT or doc.get("mode") != "live":
         return []
     read = doc.get("read") or {}
-    if not all(read.get(k) for k in ("ioda", "radar_outages", "radar_anomalies", "netblocks")):
+    if not all(read.get(k) for k in ("ioda", "radar_outages", "radar_anomalies", "netblocks")) or doc.get("ioda_carried"):
         return []
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     cutoff = (_midnight(now) - timedelta(days=SETTLE_DAYS)).strftime("%Y-%m-%d")
