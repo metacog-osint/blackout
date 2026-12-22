@@ -996,3 +996,4 @@
 {"city":"havana","date":"2026-12-20","mean":3.403,"clear":0.644,"pixels":10080,"product":"VJ146A2_NRT"}
 {"city":"port-au-prince","date":"2026-12-20","mean":0.717,"clear":0.358,"pixels":9696,"product":"VJ146A2_NRT"}
 {"city":"san-juan","date":"2026-12-20","mean":9.435,"clear":0.866,"pixels":9792,"product":"VJ146A2_NRT"}
+{"city":"tripoli","date":"2026-12-19","mean":24.592,"clear":0.933,"pixels":11040,"product":"VJ146A2_NRT"}
