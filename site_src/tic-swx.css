@@ -1,0 +1,15 @@
+/*! tic-swx.css v1.0 · pairs with tic-swx.js (canonical copy in the hub's site/shared/).
+    SPDX-License-Identifier: MIT. Copyright (c) 2026 The Intelligence Company. MIT in every repository it is
+    copied into, whatever that repository's own licence.
+    The line takes the page's own type and colours: text and links inherit, and the separators and the read time
+    use the page's --muted if it has one. It has no colour of its own: a level of 1 or more, or an advisory in
+    force, is bold. Nothing moves, so reduced motion needs nothing. */
+.tic-swx { --ts-muted: var(--muted, inherit); overflow-wrap: anywhere; }
+.tic-swx[hidden] { display: none; }
+.tic-swx-h { font-weight: 600; }
+.tic-swx-up { font-weight: 700; }
+.tic-swx-sep, .tic-swx-src { color: var(--ts-muted); }
+.tic-swx-open { padding: 2px 0; }
+.tic-swx-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media print { .tic-swx-open { text-decoration: none; } }

@@ -5,7 +5,7 @@ Third-party and shared files in this repository keep their own licences:
 
 - doctrine/kit/        The Intelligence Company doctrine kit, MIT (doctrine/kit/LICENSE)
 - tic-*.js, tic-*.css in site_src/
-  The Intelligence Company's shared site scripts (tic-nav, tic-related, tic-time), MIT.
+  The Intelligence Company's shared site scripts (tic-nav, tic-related, tic-time, tic-swx), MIT.
   Canonical copies: site/shared/ in github.com/metacog-osint/theintelligence-company.
 - site_src/vendor/maplibre-gl/   MapLibre GL JS 6.14.0, BSD 3-Clause (site_src/vendor/maplibre-gl/LICENSE.txt)
 - tests/fixtures/      Responses recorded from third-party services, kept only to test the parsers; they keep
