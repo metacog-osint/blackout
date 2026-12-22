@@ -39,8 +39,9 @@ def radar_fetch(url):
     return _load("radar_outages.json.gz" if "annotations/outages" in url else "radar_anomalies.json.gz")
 
 
-def replay(now=NOW, ioda=ioda_fetch, radar=radar_fetch, nb="replay"):
-    return trends.fetch(now, ioda_fetch=ioda, radar_fetch=radar, netblocks_posts=nb_posts() if nb == "replay" else nb)
+def replay(now=NOW, ioda=ioda_fetch, radar=radar_fetch, nb="replay", previous=None):
+    return trends.fetch(now, ioda_fetch=ioda, radar_fetch=radar, netblocks_posts=nb_posts() if nb == "replay" else nb,
+                        previous=previous, ioda_pause=(0.0, 0.0))
 
 
 class TestTrends(unittest.TestCase):
@@ -303,6 +304,68 @@ class TestTrends(unittest.TestCase):
             self.assertEqual(json.loads(files[f"data/{trends.NAME}"])["through"], "2026-11-19")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestIodaRetry(unittest.TestCase):
+    def test_timeout_is_tried_again(self):
+        calls = []
+
+        def slow_once(url):
+            calls.append(url)
+            if len(calls) == 1:
+                raise TimeoutError("The read operation timed out")
+            return ioda_fetch(url)
+        doc, problems = replay(ioda=slow_once)
+        self.assertEqual(problems, [])
+        self.assertTrue(doc["read"]["ioda"])
+        self.assertIsNone(doc["ioda_carried"])
+        self.assertGreater(len(calls), 1)
+
+    def test_http_error_is_not_retried(self):
+        calls = []
+
+        def bad(url):
+            calls.append(url)
+            raise urllib.error.HTTPError(url, 400, "Bad Request", {}, None)
+        replay(ioda=bad)
+        self.assertEqual(len(calls), 1)
+
+    def test_budget_stops_retries(self):
+        calls, now = [], [0.0]
+
+        def slow(url):
+            calls.append(url)
+            raise TimeoutError("t")
+        get = trends.ioda_retrying(slow, pause=(10.0,), budget_s=15.0, sleep=lambda s: now.__setitem__(0, now[0] + s),
+                                   clock=lambda: now[0])
+        with self.assertRaises(TimeoutError):
+            get("u")
+        self.assertEqual(len(calls), 2)  # a third try would start at 20 s, past the 15 s budget
+
+    def test_still_failing_keeps_last_good_ioda_rows(self):
+        good, _ = replay()
+
+        def down(url):
+            raise TimeoutError("The read operation timed out")
+        doc, problems = replay(ioda=down, previous=lambda: good)
+        self.assertEqual([p["source"] for p in problems], ["trends:ioda"])
+        self.assertTrue(doc["read"]["ioda"])
+        self.assertEqual(doc["ioda_carried"]["from_generated_at"], good["generated_at"])
+        cc = next(c for c, v in good["countries"].items() if any("hours" in r for r in v["days"].values()))
+        for day, r in good["countries"][cc]["days"].items():
+            if "hours" in r:
+                self.assertEqual(doc["countries"][cc]["days"][day]["hours"], r["hours"])
+        self.assertEqual(doc["totals"]["7"]["current"]["hours"], good["totals"]["7"]["current"]["hours"])
+        self.assertEqual(trends.settled_rows(doc, NOW), [])  # carried days are never archived as read
+
+    def test_no_previous_still_says_not_read(self):
+        def down(url):
+            raise TimeoutError("t")
+        doc, _ = replay(ioda=down, previous=lambda: None)
+        self.assertFalse(doc["read"]["ioda"])
+        self.assertIsNone(doc["ioda_carried"])
+        _, p2 = replay(ioda=down, previous=lambda: (_ for _ in ()).throw(OSError("no copy")))
+        self.assertIn("trends:ioda-carry", [p["source"] for p in p2])
 
 
 if __name__ == "__main__":

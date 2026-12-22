@@ -670,7 +670,7 @@ def collect(live: bool = False) -> dict:
             problems.append({"source": "netblocks", "error": f"{type(exc).__name__}: {exc}"[:200]})
         try:  # the daily series per country, read again from IODA's and Radar's own archives (blackout/trends.py)
             trends_doc, tr_problems = budget.run("trends", trends.fetch, now, netblocks_posts=nb_posts,
-                                                 satcom_daily=satcom_daily)
+                                                 satcom_daily=satcom_daily, previous=previous_trends)
             problems += tr_problems
         except Exception as exc:
             print(f"[blackout:collect] trends failed; the last good trends.json is kept, marked stale: {exc}",
