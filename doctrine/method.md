@@ -195,5 +195,6 @@ Public and press reports are not outages Blackout measured, and the company has 
 - Corridor membership is by country, so two unrelated faults in two countries of one corridor within 2 hours look like
   one cut. A fault far along a cable can fall outside the 50 km check.
 - Radar, NetBlocks, provider, public and press items are what those sources say. Providers post late or not at all.
-- ODIN counts only the utilities that report to it. Night lights need clear skies. Satellite traffic is only what
+- ODIN counts only the utilities that report to it, and has not answered since 11 Dec 2026 (every address returns
+  HTTP 404); Blackout still tries it every run, and until it answers US county outages are unknown, not zero. Night lights need clear skies. Satellite traffic is only what
   reaches Cloudflare, and the 60% line of `BO-IND-22` was chosen on the same five events it was tested on.

@@ -198,7 +198,8 @@
       "licence": "No licence stated by ODIN (Oak Ridge National Laboratory for the US Department of Energy) for its public outage data; credited to ODIN and the reporting utilities (API docs at odin.ornl.gov/v3/api-docs, site and Feb 2026 webinar, read 13 Nov 2026)",
       "use": "ingest",
       "grade": "B2",
-      "independence_group": "odin"
+      "independence_group": "odin",
+      "note": "Not answering since 11 Dec 2026: every odin.ornl.gov address (site, /odi/status, /odi?view=county, API docs) returns HTTP 404; last successful read 11 Dec 2026 17:45Z. No notice of a move or an end found (rechecked 16, 18 and 22 Dec 2026). ORNL's open-data copy (ornl.opendatasoft.com, dataset odin-real-time-outages-county) stopped updating 8 Dec 2026 13:45Z and states no licence, so it is not read. Blackout still tries ODIN every run, so the lane returns on its own if ODIN answers again."
     },
     {
       "id": "ornl-eaglei-history",
