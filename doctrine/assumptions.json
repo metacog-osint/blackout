@@ -4,9 +4,9 @@
   "assumptions": [
     {
       "id": "BO-ASM-1",
-      "assumption": "A drop of >=25% in both BGP visibility and active-probing responsiveness reflects a real loss of end-user connectivity rather than a single route-collector disconnect.",
+      "assumption": "A drop of >=25% in BGP visibility or active-probing responsiveness (BO-IND-1 needs either one, not both) reflects a real loss of end-user connectivity rather than a single route-collector disconnect.",
       "status": "holds",
-      "test": "Require corroboration across at least two independent signal families (IODA BGP + active probing, or IODA + OONI) before raising confidence above Low."
+      "test": "Where only one of BGP and active probing moved, the record names that one signal (single_signal) and is never called a connectivity drop; corroboration comes from the other signal moving too, or from OONI measuring blocking in the same hours (BO-IND-3)."
     },
     {
       "id": "BO-ASM-2",
@@ -18,7 +18,7 @@
       "id": "BO-ASM-3",
       "assumption": "OONI probe sample counts (>=50/day) in monitored countries are sufficient to distinguish nationwide DPI blocking from transient local network errors.",
       "status": "strained",
-      "test": "During total BGP blackouts, OONI probes cannot upload reports until connectivity returns; treat zero OONI uploads during a BGP drop as corroboration of total blackout, not absence of censorship."
+      "test": "During total BGP blackouts, OONI probes cannot upload reports until connectivity returns, so a thin OONI record in the outage hours proves nothing either way: under 50 measurements an outage reads as too few to tell and stays neutral (ooni.outage_window). Never treat zero or few uploads as corroboration of a blackout, or as absence of censorship."
     },
     {
       "id": "BO-ASM-4",
