@@ -28,11 +28,12 @@ def fetch(url: str) -> dict:
     return FIX["responses"][f"signals/{u.path.rsplit('/', 1)[-1]}"]
 
 
-def replay(skip=(), regions=12, lookups=12, fetcher=fetch):
+def replay(skip=(), regions=12, lookups=12, fetcher=fetch, countries=None):
     old = ioda_region.MAX_REGIONS, ioda_region.MAX_LOOKUPS
     ioda_region.MAX_REGIONS, ioda_region.MAX_LOOKUPS = regions, lookups
     try:
-        return ioda_region.fetch_region_live(skip, fetch=fetcher, now=FIX["now"])
+        return ioda_region.fetch_region_live(skip, fetch=fetcher, now=FIX["now"],
+                                             countries={} if countries is None else countries)
     finally:
         ioda_region.MAX_REGIONS, ioda_region.MAX_LOOKUPS = old
 
@@ -92,6 +93,45 @@ class TestRegionLane(unittest.TestCase):
         self.assertEqual(recs, [])
         self.assertEqual(len(stats["problems"]), 12)
         self.assertTrue(all(p["error"].startswith("region lookup: OSError") for p in stats["problems"]))
+
+
+    def test_a_table_hit_needs_no_lookup(self):
+        seen = []
+
+        def counting(url):
+            seen.append(url)
+            return fetch(url)
+        table = ioda_region.load_countries()
+        self.assertGreater(len(table), 4000)
+        replay(fetcher=counting, countries={})
+        asked = {u.rsplit("entityCode=", 1)[-1] for u in seen if "/entities/query" in u}
+        seen.clear()
+        _, stats2 = replay(fetcher=counting, countries={c: "NG" for c in asked})
+        self.assertEqual(sum("/entities/query" in u for u in seen), 0)
+        self.assertEqual((stats2["looked_up"], stats2["from_table"], stats2["problems"]), (0, 12, []))
+
+    def test_a_code_missing_from_the_table_is_looked_up(self):
+        recs, stats = replay(countries={"999999": "NG"})
+        self.assertEqual((stats["looked_up"], stats["from_table"], stats["problems"]), (12, 0, []))
+        self.assertEqual(len(recs), 1)
+
+    def test_one_dropped_connection_is_retried(self):
+        seen = []
+
+        def flaky(url):
+            if "/entities/query" in url:
+                seen.append(url)
+                if len(seen) == 1:
+                    raise ConnectionResetError("RemoteDisconnected")
+            return fetch(url)
+        recs, stats = replay(fetcher=flaky)
+        self.assertEqual(stats["problems"], [])
+        self.assertEqual(len(recs), 1)
+
+    def test_the_committed_table_is_sane(self):
+        t = ioda_region.load_countries()
+        self.assertTrue(all(len(v) == 2 and v.isalpha() for v in t.values()))
+        self.assertNotIn("??", t.values())
 
 
 class TestRegionFeed(unittest.TestCase):

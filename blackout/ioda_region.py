@@ -9,8 +9,10 @@ Live collection (checked against the real API, 17 Dec 2026):
      (Donetsk's BGP event had run 14 days on 17 Dec), and those are standing conditions, not new outages.
   3. A region's events group into incidents with `ioda.incidents`; the region's highest-scoring incident of
      MIN_MINUTES or more is the one measured. Regions are taken by IODA score, highest first.
-  4. /v2/entities/query?entityType=region&entityCode=<n> gives the region's country (`attrs.country_code`,
-     `country_name`). It gives no coordinates, so items name the region and its country and carry no map point.
+  4. A region's country never changes, so it is read from blackout/ioda_region_countries.json (every region IODA lists,
+     4,884 on 22 Dec 2026, from `python tools/ioda_region_refresh.py`). Only a code missing from that file is looked up
+     live: /v2/entities/query?entityType=region&entityCode=<n> gives `attrs.country_code`; one dropped connection is
+     retried once. It gives no coordinates, so items name the region and its country and carry no map point.
      Regions of a country that already has a BO-IND-1 outage in this run are left out: the country item covers them.
   5. For each of the MAX_REGIONS regions kept, one /v2/signals/raw/region/<n> read, measured like a country's
      (`ioda.signal_drop`, the same hours of the 7 days before, `ioda.MIN_BASELINE` per signal).
@@ -24,9 +26,11 @@ reads run, WORKERS at a time, under DEADLINE_S.
 """
 from __future__ import annotations
 
+import json
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from pathlib import Path
 
 from tic_doctrine import geo
 
@@ -38,7 +42,18 @@ MIN_MINUTES = ioda.IND1_MIN_MINUTES
 MAX_REGIONS = 25          # measured per run, highest IODA score first
 MAX_LOOKUPS = 40          # entity reads; regions of countries already listed use some of them
 WORKERS = 8
+COUNTRIES_FILE = Path(__file__).with_name("ioda_region_countries.json")
 DEADLINE_S = 90           # the lane's own deadline; the collector's budget for it is a backstop over this
+
+
+def load_countries(path: Path = COUNTRIES_FILE) -> dict[str, str]:
+    """Region code -> ISO country code from the committed table; empty when the file is missing or unreadable, so
+    every lookup then goes live as before."""
+    try:
+        regions = json.loads(Path(path).read_text(encoding="utf-8")).get("regions")
+    except (OSError, ValueError):
+        return {}
+    return {str(k): str(v).upper() for k, v in regions.items() if len(str(v)) == 2} if isinstance(regions, dict) else {}
 
 
 def _code(loc: str) -> str | None:
@@ -140,8 +155,8 @@ def _measure(c: dict, fetch) -> tuple[dict | None, str | None]:
     }, None
 
 
-def fetch_region_live(skip_countries=(), hours: int = 24, fetch=None, now: int | None = None
-                      ) -> tuple[list[dict], dict]:
+def fetch_region_live(skip_countries=(), hours: int = 24, fetch=None, now: int | None = None,
+                      countries: dict[str, str] | None = None) -> tuple[list[dict], dict]:
     """Live IODA region outages for the last `hours`: (records, run stats). `skip_countries` are the countries that
     already have a BO-IND-1 outage this run. A region whose country or signals cannot be read is listed in
     stats["problems"] and left out; nothing is estimated in its place."""
@@ -154,21 +169,28 @@ def fetch_region_live(skip_countries=(), hours: int = 24, fetch=None, now: int |
     if not isinstance(events, list):
         raise ValueError("IODA outages/events (region): no data list in the response")
     cands = candidates(events, now)
+    table = load_countries() if countries is None else countries
     skip = {str(c).upper() for c in skip_countries}
-    stats = {"events": len(events), "regions_recent": len(cands), "looked_up": 0, "left_out_country": 0,
+    stats = {"events": len(events), "regions_recent": len(cands), "looked_up": 0, "from_table": 0, "left_out_country": 0,
              "measured": 0, "under_line": 0, "probing_alone": 0, "problems": []}
 
     def look(c):
-        try:
-            return _country(fetch(f"{ioda.API}/entities/query?"
-                                  + urllib.parse.urlencode({"entityType": "region", "entityCode": c["code"]}))), None
-        except Exception as exc:  # network, HTTP or JSON
-            return (None, None), f"{type(exc).__name__}: {exc}"[:200]
+        if c["code"] in table:
+            return (table[c["code"]], None), None
+        url = f"{ioda.API}/entities/query?" + urllib.parse.urlencode({"entityType": "region", "entityCode": c["code"]})
+        err = None
+        for _ in range(2):  # one retry: a dropped connection should not mark the lane failing
+            try:
+                return _country(fetch(url)), None
+            except Exception as exc:  # network, HTTP or JSON
+                err = f"{type(exc).__name__}: {exc}"[:200]
+        return (None, None), err
 
     looked = cands[:MAX_LOOKUPS]
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         places = list(pool.map(look, looked))
-    stats["looked_up"] = len(looked)
+    stats["looked_up"] = sum(c["code"] not in table for c in looked)
+    stats["from_table"] = len(looked) - stats["looked_up"]
     work = []
     for c, ((cc, cname), err) in zip(looked, places):
         if err:
