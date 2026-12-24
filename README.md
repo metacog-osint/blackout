@@ -19,7 +19,7 @@ scored the rule (16 Nov 2026).
 3. **Cloudflare Radar**: outages Cloudflare's analysts annotate, with the cause Cloudflare states, and traffic
    anomalies Cloudflare verified; reported, never assessed. Needs `CLOUDFLARE_RADAR_TOKEN`. CC BY-NC 4.0.
 4. **Provider watch**: IODA on Starlink, Amazon, Microsoft and Google networks, and the open incidents on AWS, Google
-   Cloud, Google Workspace, Azure, Microsoft 365, Apple, Cloudflare, Akamai, Slack, Zoom and Starlink status feeds.
+   Cloud, Google Workspace, Azure, Microsoft 365, Apple, Cloudflare, Akamai, Slack, Zoom, GitHub, Starlink and Viasat status feeds.
 5. **Submarine cable corridors**: a hand-compiled register of corridors and landing stations (no TeleGeography data),
    checked against coinciding outages and suite tips from Elements and Wake.
 
