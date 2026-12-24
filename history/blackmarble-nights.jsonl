@@ -1102,3 +1102,4 @@
 {"city":"tehran","date":"2026-12-23","mean":33.133,"clear":0.887,"pixels":11328,"product":"VJ146A2_NRT"}
 {"city":"tripoli","date":"2026-12-23","mean":54.708,"clear":0.484,"pixels":11040,"product":"VJ146A2_NRT"}
 {"city":"zaporizhzhia","date":"2026-12-23","mean":null,"clear":0.0,"pixels":13728,"product":"VJ146A2_NRT"}
+{"city":"yangon","date":"2026-12-23","mean":8.786,"clear":0.715,"pixels":9600,"product":"VJ146A2_NRT"}
