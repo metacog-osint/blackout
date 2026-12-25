@@ -990,7 +990,7 @@ class TestResolvedIncidents(unittest.TestCase):
 class TestAsnWatch(unittest.TestCase):
     def test_watchlist_replay_is_flat(self):
         # 12 Nov 2026: all five watched networks flat, no IODA events (the expected baseline).
-        recs, problems = asn_watch.fetch_asn_watch(fetch=asn_fetch(ASN_FIX), now=ASN_FIX["now"])
+        recs, problems = asn_watch.fetch_asn_watch(asn_watch.WATCHLIST, fetch=asn_fetch(ASN_FIX), now=ASN_FIX["now"])
         self.assertEqual(problems, [])
         self.assertEqual([r["asn"] for r in recs], ["AS14593", "AS16509", "AS8075", "AS15169", "AS396982"])
         by = {r["asn"]: r for r in recs}
@@ -1040,11 +1040,82 @@ class TestAsnWatch(unittest.TestCase):
             if "/signals/raw/asn/8075" in url or "entityCode=16509" in url:
                 raise OSError("timed out")
             return base(url)
-        recs, problems = asn_watch.fetch_asn_watch(fetch=fetch, now=ASN_FIX["now"])
+        recs, problems = asn_watch.fetch_asn_watch(asn_watch.WATCHLIST, fetch=fetch, now=ASN_FIX["now"])
         self.assertNotIn("AS8075", [r["asn"] for r in recs])  # no signal read: no record at all
         self.assertIn("AS16509", [r["asn"] for r in recs])    # events failed, signals still measured
         self.assertEqual(sorted((p["asn"], p["datasource"]) for p in problems),
                          [("AS16509", "events"), ("AS8075", "bgp"), ("AS8075", "ping-slash24")])
+
+
+ACCESS_FIX = json.loads((ROOT / "tests" / "fixtures" / "ioda_access_live.json").read_text(encoding="utf-8"))
+BY_ASN = {w["asn"]: w for w in asn_watch.ACCESS_WATCHLIST}
+
+
+class TestAccessNetworks(unittest.TestCase):
+    """National access networks (BO-IND-24), replaying IODA's responses recorded 25 Dec 2026."""
+
+    def _cut(self, asn: int, ds: str, n: int, factor: float) -> dict:
+        """The recorded fixture with the last n numeric 30-minute values of one series multiplied by factor (values
+        only; IODA leaves the newest, unfilled point null)."""
+        fix = json.loads(json.dumps(ACCESS_FIX))
+        s = fix["responses"][f"signals/{asn}/{ds}"]["data"][0][0]
+        for i in [i for i, v in enumerate(s["values"]) if isinstance(v, (int, float))][-n:]:
+            s["values"][i] *= factor
+        return fix
+
+    def test_recorded_run_reads_every_network(self):
+        recs, problems = asn_watch.fetch_asn_watch(asn_watch.ACCESS_WATCHLIST, fetch=asn_fetch(ACCESS_FIX),
+                                                   now=ACCESS_FIX["now"])
+        self.assertEqual(problems, [])
+        self.assertEqual(len(recs), len(asn_watch.ACCESS_WATCHLIST))
+        self.assertEqual(len(asn_watch.ACCESS_WATCHLIST), 44)
+        by = {r["asn"]: r for r in recs}
+        for r in recs:
+            self.assertEqual((r["tier"], r["country"]), ("access", BY_ASN[int(r["asn"][2:])]["country"]))
+            if r["indicator_id"]:
+                self.assertEqual(r["indicator_id"], "BO-IND-24")
+                self.assertGreaterEqual(r["drop_pct"], asn_watch.ACCESS_DROP_PCT)
+                self.assertGreaterEqual(r["window_minutes"], asn_watch.ACCESS_MIN_MINUTES)
+        # Airtel Rwanda: IODA has no probing series for it, which is named and not a problem; its BGP was 16.3% under
+        # the 7 days before for most of the day when recorded.
+        rw = by["AS327708"]
+        self.assertEqual((rw["no_series"], rw["indicator_id"], rw["bgp_drop_pct"]), (["ping-slash24"], "BO-IND-24", 16.3))
+        # Taiwan Mobile's probing series is a few /24s (7-day median under 20): left unmeasured and named.
+        tm = by["AS24158"]
+        self.assertEqual(tm["low_count"], ["ping-slash24"])
+        self.assertIsNone(tm["probing_drop_pct"])
+        self.assertIn("too thin to measure", tm["summary"])
+
+    def test_the_line_is_15_percent_for_an_hour(self):
+        now = ACCESS_FIX["now"]
+        one = [BY_ASN[15895]]  # Kyivstar, flat when recorded
+        cases = {(3, 0.80): "BO-IND-24",  # 20% under for the last 90 minutes
+                 (3, 0.90): None,         # 10% under: a provider network's line, not an access network's
+                 (1, 0.50): None}         # half gone for one 30-minute point: too short
+        for (n, f), want in cases.items():
+            recs, _ = asn_watch.fetch_asn_watch(one, fetch=asn_fetch(self._cut(15895, "ping-slash24", n, f)), now=now)
+            self.assertEqual(recs[0]["indicator_id"], want, (n, f))
+
+    def test_snapshot_splits_access_from_provider_networks(self):
+        fix = self._cut(15895, "ping-slash24", 3, 0.8)
+        recs, _ = asn_watch.fetch_asn_watch([BY_ASN[15895]], fetch=asn_fetch(fix), now=fix["now"])
+        raw = {"mode": "live", "generated_at": ioda._iso(fix["now"]), "raw_outages": [], "raw_ooni": [], "raw_tips": [],
+               "asn_watch": recs, "provider_incidents": [], "provider_feeds": []}
+        snap = blackout_cli.build_snapshot(raw)
+        self.assertEqual((snap["asn_watch"], len(snap["access_watch"])), ([], 1))
+        self.assertEqual(len(snap["access_watchlist"]), 44)
+        self.assertEqual(snap["access_watchlist"][0], {"asn": "AS15895", "country": "UA", "label": "Kyivstar",
+                                                       "country_name": "Ukraine"})
+        self.assertIsNone(snap["provider_concurrency"])  # an access network is not a provider (BO-IND-8)
+        fc = feed.build_feed(snap)
+        self.assertEqual(lint_errors(fc), {})
+        items = [f["properties"] for f in fc["features"] if f["properties"].get("indicator_id") == "BO-IND-24"]
+        self.assertEqual(len(items), 1)
+        p = items[0]
+        self.assertEqual((p["countries"], p["place_basis"], p["direction"], p["kind"]), (["UA"], "named", "neutral", "observation"))
+        self.assertTrue(p["id"].startswith("blackout:access-net:as15895:"))
+        self.assertEqual(p["subject_id"], "blackout:access-net:as15895")
+        self.assertIn("Kyivstar (AS15895), Ukraine", p["title"])
 
 
 class TestStatusFeeds(unittest.TestCase):

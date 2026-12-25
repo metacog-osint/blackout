@@ -127,6 +127,8 @@ function model() {
     feeds: snap.provider_feeds || [],
     watch: snap.asn_watch || [],
     watchlist: snap.asn_watchlist || [],
+    accessList: snap.access_watchlist || [],
+    accessDrops: (snap.access_watch || []).filter((w) => w.indicator_id === "BO-IND-24"),
     concurrency: snap.provider_concurrency || null,
     znpp: snap.znpp || null,
     eia: snap.eia || null,
@@ -984,6 +986,39 @@ function regionRow(r) {
     ], p });
 }
 
+// One national access network (BO-IND-24, asn_watch.ACCESS_WATCHLIST). Named by country; no map point.
+function accessRow(w) {
+  const r = (S.snap.access_watch || []).find((x) => x.asn === w.asn);
+  const live = S.snap.mode === "live";
+  const title = `${w.label} (${w.asn}), ${w.country_name || countryName(w.country)}`;
+  if (!r) {
+    return h("div", { class: "feed", "data-keys": keyOf(w.asn) + " " + keyOf(w.country), "data-tab": "outages" },
+      h("div", { class: "feed-h" }, h("strong", {}, title),
+        badge(live ? "not read this run" : "no reading (seed build)", live ? "danger" : "")));
+  }
+  const hit = r.indicator_id === "BO-IND-24";
+  const thin = (r.low_count || []).map((d) => (d === "bgp" ? "BGP" : "probing"));
+  const signals = `BGP ${r.bgp_drop_pct == null ? "not measured" : pctDrop(r.bgp_drop_pct)}` +
+    ` · probing ${r.probing_drop_pct == null ? "not measured" : pctDrop(r.probing_drop_pct)}` +
+    (thin.length ? ` (${thin.join(" and ")} under 20 /24s, too thin to measure)` : "") +
+    ((r.no_series || []).length ? ` (IODA has no ${(r.no_series || []).map((d) => (d === "bgp" ? "BGP" : "probing")).join(" or ")} series here)` : "");
+  if (!hit) {
+    return h("div", { class: "feed", "data-keys": keyOf(r.asn) + " " + keyOf(r.country), "data-tab": "outages" },
+      h("div", { class: "feed-h" }, h("strong", {}, title), badge(r.drop_pct == null ? "not measured" : pctDrop(r.drop_pct)),
+        r.ioda_events ? badge(`${r.ioda_events} IODA event(s)`, "warn") : null),
+      h("p", { class: "line muted" }, signals),
+      h("p", { class: "line muted" }, "Window to ", timeEl(r.window_end), ` (${r.window_basis})`));
+  }
+  const p = feat(`blackout:access-net:${r.asn.toLowerCase()}:`);
+  return row({ keys: [r.asn, r.country], tab: "outages", cls: "warn", label: "Access network drop measured by IODA", title,
+    badges: [kindBadge(p), badge(pctDrop(r.drop_pct), "danger"), badge("BO-IND-24", "doc"),
+      r.ioda_events ? badge(`${r.ioda_events} IODA event(s)`, "warn") : null],
+    lines: [muted(signals),
+      muted("Window ", timeEl(r.window_start), " to ", timeEl(r.window_end), ` (${r.window_basis})`),
+      muted("A drop on one network alone doesn't tell a shutdown from a power fault or a routing change at the operator.")],
+    p });
+}
+
 function renderOutages(m) {
   const live = S.snap.mode === "live";
   const tel = telescope();
@@ -999,6 +1034,9 @@ function renderOutages(m) {
     m.unread.ioda || m.unread.iodaRegions || !st ? "IODA's regions could not be read this run, so region outages are unknown, not zero. " :
     `No region meets BO-IND-23 in this run: ${st.measured} of IODA's ${st.regions_recent} regions with a recent event were measured. `,
     NEXT_RUN, ".")]));
+  const accessHit = (w) => ((S.snap.access_watch || []).find((x) => x.asn === w.asn) || {}).indicator_id === "BO-IND-24";
+  const access = [...m.accessList].sort((a, b) => accessHit(b) - accessHit(a));
+  $("access-list").replaceChildren(...(access.length ? access.map(accessRow) : [emptyNote("No access networks are listed in this build. ")]));
   const rows = [...m.annotations.map(radarAnnotationRow), ...m.anomalies.map(radarAnomalyRow)];
   const r = S.snap.radar;
   const read = (r && r.read) || {};
@@ -1650,7 +1688,7 @@ function render() {
   renderProviders(m);
   renderSatcom();
   renderMethod();
-  setCount("count-outages", outageSplit(m.outages, telescope()).count + m.annotations.length + m.anomalies.length, m.outages.some((o) => o.indicator_id === "BO-IND-1"));
+  setCount("count-outages", outageSplit(m.outages, telescope()).count + m.annotations.length + m.anomalies.length + m.accessDrops.length, m.outages.some((o) => o.indicator_id === "BO-IND-1"));
   setCount("count-censorship", m.ooni.length, false);
   setCount("count-power", laneFeats("power").filter((x) => x.p.tier !== "routine").length, false);
   setCount("count-routing", laneFeats("routing").length, false);

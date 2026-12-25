@@ -14,6 +14,7 @@ carries the method version (`method_version`).
 | Cable-corridor outage | **assessment** (tier `warning`), the one judgment | `BO-IND-2`, `BO-IND-5` |
 | Country outage (IODA) | observation | `BO-IND-1`, `BO-IND-4` |
 | Region outage (IODA) | observation | `BO-IND-23` |
+| National access network drop (IODA) | observation | `BO-IND-24` |
 | Country censorship rate (OONI) | observation | `BO-IND-3` |
 | Cloudflare Radar outages and verified traffic anomalies | observation | `BO-IND-9`, `BO-IND-10` |
 | BGP hijacks and route leaks | observation | `BO-IND-11`, `BO-IND-12` |
@@ -50,7 +51,20 @@ reaching a network telescope (darknet). All three are one source (`ioda-gatech`)
   incident a region, the 25 highest IODA scores. The line is `BO-IND-1`'s; a fall in active probing alone while BGP
   holds within 5% is left out. Regions of a country that already has a `BO-IND-1` outage are left out too. IODA gives
   the region's country but no coordinates, so a region item has no map point. OONI is read by country and is not
-  weighed for a region; the item stays `neutral`. Networks (ASNs) are not read yet: hundreds a day carry an event.
+  weighed for a region, so the item stays `neutral`. IODA's network (ASN) events are not read as a whole: hundreds of
+  networks a day carry one, and a size floor keeps enterprise and cloud routing changes rather than access networks.
+- **`BO-IND-24`** (tier `anomaly`, national access networks): a fixed list of 44 consumer networks in 23 of the
+  countries Watchfloor follows, chosen from APNIC Labs' estimates of users per network (stats.labs.apnic.net, 60
+  days to 23 Dec 2026). Most countries have their two largest networks on the list. Ukraine and Iran have three, and
+  Russia, Lebanon, Yemen and Ethiopia have one, because the next network is too thin to measure or not identified.
+  Countries with one national network (North Korea, Eritrea, Cuba) are left out, as their country series is that
+  network. Each network's BGP and active probing are measured against the 7 days before, as for the provider
+  networks below. The line is 15% for 60 minutes, and a signal whose 7-day median is under 20 is left out and named.
+  On 18-25 Dec 2026 the provider line (5% for 30 minutes) fired on 145 of 350 network-days, nearly all of them single
+  30-minute dips in thin probing series. This line fired on 7 of 308, on three networks with falls of 15-30% lasting
+  an hour or more. The place is the network's
+  country, with no map point. A drop on one network doesn't tell a shutdown from a power fault or a routing change
+  at the operator, so the item stays `neutral`.
 
 ### What OONI adds
 
