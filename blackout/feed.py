@@ -7,7 +7,7 @@ import tic_doctrine
 from tic_doctrine import CONTRACT, confidence, geo, likelihood, tips as doctrine_tips, vocab
 from tic_doctrine.contract import UTC_RE
 
-from . import acknowledged, bgp, blackmarble, bluesky, eaglei, eia, faa, gdelt, iaea, ioda, itu, netblocks, odin, ooni, satcom, status_feeds, stop
+from . import acknowledged, asn_watch, bgp, blackmarble, bluesky, eaglei, eia, faa, gdelt, iaea, ioda, itu, netblocks, odin, ooni, satcom, status_feeds, stop
 
 SITE = "https://blackout.theintelligence.company"
 CONTRACT_REV = "2.2"  # feed contract revision 2.2: every item carries subject_id, last_change and precision_class
@@ -290,6 +290,13 @@ REGION_BASELINE = {"id": "ioda-region-7d-median", "window": "the same hours of t
                    "type": "rolling", "version": "1"}
 ASN_BASELINE = {"id": "ioda-asn-7d-median", "window": "the 7 days before the window, per IODA datasource (BO-IND-6)",
                 "type": "rolling", "version": "1"}
+ACCESS_BASELINE = {"id": "ioda-access-7d-median", "window": "the 7 days before the window, per IODA datasource "
+                   "(BO-IND-24); a signal with a baseline median under 20 is left out", "type": "rolling", "version": "1"}
+SRC_IODA_ACCESS = {
+    **SRC_IODA,
+    "descriptor": "BGP-visible address space and responsive /24s (Trinocular active probing) on one national access "
+                  "network, against the 7 days before.",
+}
 STATUS_BASELINE = {"id": "bo-ind-7-open-incident",
                    "window": "fixed: the provider lists the incident as open on its own status feed (BO-IND-7)",
                    "type": "fixed", "version": "1"}
@@ -372,6 +379,45 @@ def _region_features(snapshot: dict, generated: str, valid_until: str, status: s
                                "drop of BGP and active probing)",
                        "value": round(100 - r["drop_pct"], 1), "unit": "%", "expected": 100, "tail": "low"},
                basis="location")
+        feats.append({"type": "Feature", "geometry": None, "properties": props})
+    return feats
+
+
+def _access_features(snapshot: dict, generated: str, valid_until: str, status: str) -> list[dict]:
+    """Drops on a national access network (BO-IND-24, asn_watch.ACCESS_WATCHLIST): observations, direction neutral.
+    The place is the network's country (place_basis named); IODA gives no location inside it, so no map point."""
+    feats = []
+    for w in snapshot.get("access_watch") or []:
+        if w.get("indicator_id") != "BO-IND-24":
+            continue
+        name = ioda.resolve_country(w["country"])[0]
+        dropped = [lbl for lbl, f in (("BGP", "bgp_drop_pct"), ("active probing", "probing_drop_pct"))
+                   if (w.get(f) or 0) >= asn_watch.ACCESS_DROP_PCT]
+        summary = (w["summary"] + f" One of the main consumer networks Blackout watches in {name}. A drop on one "
+                   "network alone doesn't tell a shutdown (BO-H-1A) from a power or physical fault (BO-H-1B), or a "
+                   "routing change at the operator; OONI is read by country, so it is not weighed here.")
+        both = w.get("bgp_drop_pct") is not None and w.get("probing_drop_pct") is not None
+        key = w["asn"].lower()
+        props = {
+            "contract": CONTRACT, "id": f"blackout:access-net:{key}:{w['window_start'][:13]}", "program": "blackout",
+            "title": f"{w['label']} ({w['asn']}), {name}: -{w['drop_pct']}% in IODA {' and '.join(dropped)}",
+            "summary": summary, "kind": "observation", "tier": "anomaly", "status": status, "msg_type": "new",
+            "human_review": "none", "us_person_data": "none", "status_class": "reported", "product_category": "current",
+            "data_as_of": w["window_end"], "published_at": generated, "valid_until": valid_until,
+            "countries": [w["country"]],
+            "pmesii_pt": ["infrastructure", "information"], "ascope": ["structures", "capabilities"],
+            "ie_aspect": ["physical", "informational"], "ncf": ["provide_internet_routing", "operate_core_network"],
+            "requirement_ids": ["BO-PIR-1", "BO-EEI-1"], "warning_problem_id": "BO-WP-1", "indicator_id": "BO-IND-24",
+            "hypothesis_id": "BO-H-1A", "direction": "neutral", "indicator_state": "present", "method_version": METHOD,
+            "coverage_fraction": 1.0 if both else 0.5, "precision_class": "none", "baseline_ref": ACCESS_BASELINE,
+            "visual": {"type": "list", "url": f"{SITE}/#outages/{w['asn']}"},
+            "sources": [{**SRC_IODA_ACCESS, "accessed_at": generated}],
+        }
+        _rev21(props, f"blackout:access-net:{key}", start=w.get("window_start"),
+               signal={"name": "IODA signal on the network against its 7-day median (the larger drop of BGP and "
+                               "active probing)",
+                       "value": round(100 - w["drop_pct"], 1), "unit": "%", "expected": 100, "tail": "low"}
+               if w.get("drop_pct") is not None else None, basis="named")
         feats.append({"type": "Feature", "geometry": None, "properties": props})
     return feats
 
@@ -1746,7 +1792,7 @@ def source_health(snapshot: dict) -> dict:
     # One slow or unanswered watched network is a partial read, not a failed IODA lane: when the country read had no
     # problem and at least one watched network was read, the ioda-asn problems stay in collection.problems (and on the
     # page) but do not fail the lane. No network read at all, or a country read problem, fails it as before.
-    asn_partial = (bool(snapshot.get("asn_watch")) and not any(str(p.get("source") or "").partition(":")[0] == "ioda"
+    asn_partial = (bool(snapshot.get("asn_watch") or snapshot.get("access_watch")) and not any(str(p.get("source") or "").partition(":")[0] == "ioda"
                                                             for p in problems))
     for p in problems:
         if asn_partial and str(p.get("source") or "") == "ioda-asn":
@@ -1996,6 +2042,8 @@ def build_feed(snapshot: dict) -> dict:
 
     # 2b. Outages inside one region of a country (BO-IND-23): no map point, as IODA gives no region coordinates.
     features += _region_features(snapshot, generated, valid_until, status)
+    # 2c. Drops on one national access network (BO-IND-24): named by country, no map point.
+    features += _access_features(snapshot, generated, valid_until, status)
 
     # 3. OONI anomaly rates at or above BO-IND-3 not already folded into an outage reading. A 7-day rate against a
     #    fixed 15% line is a standing condition (Iran, Russia and Myanmar meet it every day), so tier routine.

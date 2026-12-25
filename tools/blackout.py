@@ -287,7 +287,9 @@ def build_snapshot(raw: dict | None = None) -> dict:
         if pts:  # one point for the map; distances were measured on the full geometry above
             clean["lat"], clean["lon"] = pts[0]
         tips_out.append(clean)
-    asn_records = list(raw.get("asn_watch") or [])
+    watched = list(raw.get("asn_watch") or [])
+    asn_records = [r for r in watched if r.get("tier") != "access"]   # provider networks (BO-IND-6, BO-IND-8)
+    access_records = [r for r in watched if r.get("tier") == "access"]  # national access networks (BO-IND-24)
     generated = raw.get("generated_at", "2026-11-01T12:00:00Z")
     incidents = status_feeds.mark_quiet(list(raw.get("provider_incidents") or []), generated)
     return {
@@ -306,6 +308,10 @@ def build_snapshot(raw: dict | None = None) -> dict:
         "asn_watchlist": [{"asn": f"AS{w['asn']}", "provider": w["provider"], "label": w["label"]}
                           for w in asn_watch.WATCHLIST],
         "asn_watch": asn_records,
+        "access_watchlist": [{"asn": f"AS{w['asn']}", "country": w["country"], "label": w["label"],
+                              "country_name": ioda.resolve_country(w["country"])[0]}
+                             for w in asn_watch.ACCESS_WATCHLIST],
+        "access_watch": access_records,
         "region_outages": list(raw.get("region_outages") or []),  # IODA region outages (BO-IND-23); live runs only
         "provider_feeds": list(raw.get("provider_feeds") or []),
         "provider_incidents": incidents,
@@ -908,7 +914,7 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
 
 # The kinds of item (the second part of an item id) that get a feed of their own even when none is in the feed this
 # run, so a subscription never breaks.
-FEED_KINDS = ("outage", "region-outage", "ooni", "corridor", "radar-outage", "radar-anomaly", "bgp-hijack", "bgp-leak",
+FEED_KINDS = ("outage", "region-outage", "access-net", "ooni", "corridor", "radar-outage", "radar-anomaly", "bgp-hijack", "bgp-leak",
               "provider-status", "provider-net", "provider-concurrent", "public", "netblocks", "faa", "night-lights",
               "us-power", "us-demand", "znpp-power", "satcom", "satcom-short", "telescope")
 
@@ -1090,6 +1096,8 @@ def main(argv=None) -> int:
         print(f"Collected ({snap['mode']}) {len(snap['outages'])} outages, {len(snap['censorship'])} OONI rows, "
               f"{len(snap['corridor_alerts'])} cable alerts, {len(snap['tips'])} suite tips, "
               f"{len(snap['asn_watch'])}/{len(snap['asn_watchlist'])} watched networks read ({drops} with BO-IND-6), "
+              f"{len(snap['access_watch'])}/{len(snap['access_watchlist'])} access networks read "
+              f"({sum(1 for w in snap['access_watch'] if w.get('indicator_id'))} with BO-IND-24), "
               f"{len(snap['region_outages'])} region outages (BO-IND-23), "
               f"{len(snap['provider_incidents'])} open provider incidents, "
               f"{len((snap.get('radar') or {}).get('annotations') or [])} Radar outages and "

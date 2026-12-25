@@ -203,7 +203,7 @@ class TestTrends(unittest.TestCase):
         self.assertNotIn("tbl-window", app + css)
         # Card lists (Routing's BGP events and the rest) open in the same window once they pass ten cards.
         lists = re.findall(r'<div id="[^"]+" class="rows"[^>]*>', page)
-        self.assertEqual(len(lists), 19)
+        self.assertEqual(len(lists), 20)
         self.assertTrue(all("data-tic-fold" in d for d in lists), lists)
 
     def test_hours_never_exceed_a_day(self):

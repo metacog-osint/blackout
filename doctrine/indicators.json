@@ -277,6 +277,18 @@
         "unambiguous": true,
         "collectable": true
       }
+    },
+    {
+      "id": "BO-IND-24",
+      "text": "A watched national access network (one of the main consumer networks of the countries Watchfloor follows, chosen from APNIC Labs' estimates of users per network) shows an IODA BGP or active-probing drop >=15% below the median of the 7 days before, over >=60 minutes. A signal whose 7-day median is under 20 is left out and named. The window is IODA's own outage events on that network in the last 24 h, else the longest run of points >=15% low in the last 24 h, else the last 3 h.",
+      "series": "ioda_signals_raw_asn",
+      "rule": "max(bgp_drop_pct, probing_drop_pct) >= 15.0 and window_minutes >= 60, each signal measured only when its 7-day median >= 20",
+      "gentry": {
+        "predictive": false,
+        "diagnostic": true,
+        "unambiguous": true,
+        "collectable": true
+      }
     }
   ],
   "warning_problems": [
@@ -294,7 +306,8 @@
           "emerging": [
             "BO-IND-1",
             "BO-IND-3",
-            "BO-IND-23"
+            "BO-IND-23",
+            "BO-IND-24"
           ],
           "not_emerging": [
             "BO-IND-2",
@@ -306,7 +319,8 @@
           "title": "Physical power-grid failure or kinetic strike on telecom exchanges",
           "emerging": [
             "BO-IND-1",
-            "BO-IND-23"
+            "BO-IND-23",
+            "BO-IND-24"
           ],
           "not_emerging": [
             "BO-IND-3",
