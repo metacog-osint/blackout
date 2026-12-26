@@ -44,6 +44,17 @@ FLAG_RATE_CAP = 0.05     # D5: a series flagged on more than 5% of its baseline 
 USER_ASSIGNED_RE = re.compile(r"^(AA|Q[M-Z]|X[A-Z]|ZZ)$")
 
 
+def source_groups(src: dict) -> list[str]:
+    """The independence groups a source entry rests on: its `independence_groups` list when it has one (a tip that
+    traces to several upstream groups, kit 0.6.40), else its `independence_group`, else its lineage, id or publisher.
+    Both forms are read, so a group name with "+" in it is never split."""
+    gl = src.get("independence_groups")
+    if isinstance(gl, list) and gl and all(isinstance(g, str) and g.strip() for g in gl):
+        return sorted(set(gl))
+    g = src.get("independence_group") or src.get("lineage_id") or src.get("id") or src.get("publisher")
+    return [g] if g else []
+
+
 def parse_utc(v) -> datetime | None:
     """A contract time (ISO 8601 UTC ending in Z) as an aware datetime, or None if it is not one."""
     if not isinstance(v, str) or not UTC_RE.match(v):
@@ -672,11 +683,14 @@ def check(item: dict, registers: dict | None = None, rev: str | None = None) -> 
                 err("sources", f"sources[{i}].grade={g!r} is not an Admiralty grade like 'B2'")
             if s.get("owner") is not None and s["owner"] not in vocab.source_owners():
                 err("sources", f"sources[{i}].owner={s['owner']!r} not in {sorted(vocab.source_owners())}")
+            gl = s.get("independence_groups")
+            if gl is not None and not (isinstance(gl, list) and gl
+                                       and all(isinstance(g, str) and g.strip() for g in gl)):
+                err("sources", f"sources[{i}].independence_groups must be a list of non-empty strings")
             persp = s.get("perspective")
             if persp is not None and not (isinstance(persp, str) and persp.strip()):
                 err("sources", f"sources[{i}].perspective must be the program's source-group id (a non-empty string)")
-        groups = {s.get("independence_group") or s.get("lineage_id") or s.get("id") or s.get("publisher")
-                  for s in sources if isinstance(s, dict)}
+        groups = {g for s in sources if isinstance(s, dict) for g in source_groups(s)}
         ones = [s.get("grade") for s in sources
                 if isinstance(s, dict) and isinstance(s.get("grade"), str) and s["grade"][1:2] == "1"]
         if ones and len(groups) < 2:

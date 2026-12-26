@@ -14,7 +14,7 @@ drawn on one map (COP) and scored (Verdict).
 | `python/tic_doctrine/` | Likelihood, confidence, contract checks, the tradecraft linter, register checks, source health, withholding counts, tips between programs, the history log, Atom and JSON feeds (standard library only) |
 | `js/tic-doctrine.js` | The same likelihood, confidence, lifeline, ladder and tip-matching logic for web pages (ES module, no dependencies) |
 | `vocab/programs.json` | The suite registry: every program, its feed, its home layer, and the datasets it owns |
-| `docs/` | The contract, the reader's language key, the confidence rubric, the sources-and-withholding page, the history log format, the significance method for closures and official warnings (draft) |
+| `docs/` | The contract, the reader's language key, the confidence rubric, the sources-and-withholding page, the history log format, the significance method for closures and official warnings (draft), and a method note on what open sources did before major crises, a replay with controls ([`docs/crisis-leadup-replay.md`](docs/crisis-leadup-replay.md)), and a worked example that reads one event, Bahrain on 15 November 2026, against what the sites showed and missed ([`docs/worked-example-bahrain-2026-11-15.md`](docs/worked-example-bahrain-2026-11-15.md)) |
 | `corrections/` | The suite's corrections log (`tic-correction/1`, append-only); `tools/build_corrections.py` writes it to [`docs/corrections.md`](docs/corrections.md). [`docs/standards.md`](docs/standards.md) is the versioned front page of the analytic standards, and [`docs/oovs-mapping.md`](docs/oovs-mapping.md) maps them to the OWASP OSINT Verification Standard |
 | `cards/` | A method card per live program (`tic-method-card/1`): what it measures, the judgments it makes, its baseline, its known failure modes and what it shows when a source fails. `tools/build_cards.py` writes them, with each program's licence from the registry, to [`docs/method-cards.md`](docs/method-cards.md) |
 | `templates/doctrine/` | A program's registers: requirements, indicators and warning problems, assumptions, function map, sources, method |
@@ -186,6 +186,21 @@ the changed fields and the content hashes before and after (`docs/history-log.md
 one. `valid_until` and `data_as_of` join `published_at` as fields that change on every run, so `updates` counts
 content edits, not runs. Without the option a program's log is unchanged.
 
+
+**0.6.40 (24 Dec 2026): a tip's independence groups are a list.** `tips.cite()` adds `independence_groups`, the
+sorted list of the upstream groups a tip rests on (or the producer program), so a group name with "+" in it stays
+whole. The contract and schema accept the list on any source, and `contract.source_groups()` reads either form; the
+check of credibility 1 counts the list's groups. `independence_group` still carries the groups joined with "+" for
+readers of 0.6.39 and earlier, for one release.
+
+**0.6.39 (22 Dec 2026): Wake's Global Fishing Watch lanes are live.** Wake's `owns` replaces the planned Global
+Fishing Watch line with what it now carries: AIS-off events worldwide and the activity of ships broadcasting a
+sanctions-listed IMO number (wake-2.11), and vessels present and radar detections at the 28 chokepoints (wake-2.12).
+Its terms add Global Fishing Watch's CC BY-NC 4.0 and credit. Wake's method card says the same. Registry text only.
+
+**0.6.38 (16 Dec 2026): the privacy guard reads word pieces.** `guard` also splits words at "-", "_", "~" and other
+punctuation and checks each piece and each pair of neighbouring pieces, so a blocked term joined to another word is
+still found. Two more blocked terms, held as hashes like the rest.
 
 **0.6.37 (10 Dec 2026): chart downloads and embeds for web pages.** `js/tic-doctrine.js` adds `chartCsv` (the chart's numbers as CSV, with spreadsheet-formula guarding), `chartSvg` (a standalone SVG file with scripts and handlers stripped), `addChartDownloads` (two buttons after a chart) and `embedSnippet` (an https-only iframe for a page or card). The kit's own code, written to the common pattern of a download button per chart; nothing is copied from another site's chart library.
 
