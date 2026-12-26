@@ -5,7 +5,8 @@
     python tic.py guard --hash         read terms from stdin, one per line, and print their hashes
 
 The blocked terms are stored only as salted hashes, so this public file does not list them. Each line is
-split into candidate tokens (drive paths, words, word pairs), and each token's hash is looked up. A finding
+split into candidate tokens (drive paths, words, word pairs, and the pieces of words joined by "-" or "_"),
+and each token's hash is looked up. A finding
 names the file and line and never echoes the term. To add a term, run --hash and paste the result below.
 
 --base needs the base commit in the clone (actions/checkout with fetch-depth: 0). When the base is empty, all
@@ -23,18 +24,22 @@ from urllib.parse import unquote
 
 SALT = "tic-guard-v1:"
 BLOCKED = frozenset({
+    "3e3c4ebde112a8d09f5cfb91",
     "403869729819a91eb12b12b0",
     "492e301cf9e9941f20226cb8",
     "58b19abc4406ecc9b0cfb72e",
     "622397776ad699d22fc0d3fe",
+    "6299e7f4a78ab3734ef5da00",
     "62c7271c71912f8b876b1034",
     "7736224760aba4c13e1f8ecd",
+    "92597705883abfe2507e36cb",
     "ab2539576baec054534450bb",
     "bab06b422217b06807120466",
     "bbe0082345ef8df7aa8faff6",
     "ce586f0a8e106f149a9d8302",
     "ced17e593cb19080cc21811a",
     "d02faba4532ec033685e77cb",
+    "e861a48b27a03823f674f909",
 })
 
 DRIVE = re.compile(r"(?<![A-Za-z])([A-Za-z]):[\\/]+([^\\/\s\"'`<>|:*?]+)")
@@ -43,6 +48,7 @@ WSL_DRIVE = re.compile(r"/mnt/([a-z])/([\w.~-]+)")
 # Hyphens and dashes that read as "-" (U+2010 to U+2015, the minus sign U+2212).
 DASHES = dict.fromkeys([*range(0x2010, 0x2016), 0x2212], "-")
 WORD = re.compile(r"[A-Za-z0-9_~-]+")
+PIECE = re.compile(r"[A-Za-z0-9]+")
 
 
 def digest(term: str) -> str:
@@ -56,7 +62,8 @@ def plain(line: str) -> list[str]:
 
 
 def tokens(line: str):
-    """Yield every candidate token of a line. Words appear as written and in lower case."""
+    """Yield every candidate token of a line. Words appear as written and in lower case; pieces of words
+    (split at "-", "_" and "~") and pairs of neighbouring pieces in lower case."""
     for rx in (DRIVE, POSIX_DRIVE, WSL_DRIVE):
         for m in rx.finditer(line):
             yield f"{m.group(1)}:/{m.group(2)}".lower()
@@ -66,6 +73,11 @@ def tokens(line: str):
         yield w.lower()
         if i + 1 < len(words):
             yield f"{w} {words[i + 1]}".lower()
+    pieces = [p.lower() for p in PIECE.findall(line)]
+    for i, p in enumerate(pieces):
+        yield p
+        if i + 1 < len(pieces):
+            yield f"{p} {pieces[i + 1]}"
 
 
 def blocked(line: str, terms=BLOCKED) -> bool:
@@ -162,6 +174,6 @@ def main(argv) -> int:
     found = [(path, num) for path, num, text in lines if blocked(text)]
     for path, num in found:
         where = f"{path}:{num}" if num else f"{path} (file name)"
-        print(f"guard: {where} has a local path, machine name or private file name. Remove it.")
+        print(f"guard: {where} has a local path, machine name, private file name or private term. Remove it.")
     print(f"guard: {len(found)} finding(s)")
     return 1 if found else 0
