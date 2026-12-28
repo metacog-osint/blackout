@@ -1,4 +1,4 @@
-/*! tic-nav.js v2.5.2 · The Intelligence Company house bar: a link home and a Programs menu · canonical copy:
+/*! tic-nav.js v2.6 · The Intelligence Company house bar: a link home and a Programs menu · canonical copy:
  *  the hub's site/shared/tic-nav.js (copy into each site with tic-nav.css; keep the version line).
  *  SPDX-License-Identifier: MIT. Copyright (c) 2026 The Intelligence Company. MIT in every repository it is
  *  copied into, whatever that repository's own licence.
@@ -29,6 +29,8 @@
  *    TicNav.minimized()      true when the bar is minimized
  *    TicNav.minimize(bool)   minimizes (true) or restores (false) it, and remembers the choice
  *  v1.13 (15 Nov 2026): Wake (shipping through maritime chokepoints, beta) in the Programs menu.
+ *
+ *  v2.6 (28 Dec 2026): the Programs menu lists only the programs whose findings COP shows. The Tools heading leaves.
  *
  *  v2.5.2 (7 Dec 2026): a health state is read only if FRESH has it as its own key ("constructor" no longer passes),
  *  and a health file whose programs is not a list is ignored.
@@ -144,16 +146,12 @@
     { id: "wake", name: "Wake", href: "https://wake.theintelligence.company", status: "beta", group: "layers", layer: "land",
       label: "Land and maritime · shipping chokepoints",
       short: "Ships crossing the world's maritime chokepoints, week by week, against their own normal.",
-      long: "Vessel transits through 28 maritime chokepoints, from Hormuz and Bab el-Mandeb to Malacca and Panama: IMF PortWatch's daily counts by ship type, as weekly means compared with the 90 days before and the same weeks a year earlier. Updated by hand once a week. Measurements only." },
-    { id: "deaddrop", name: "Dead Drop", href: "https://deaddrop.theintelligence.company", status: "beta", group: "tools",
-      label: "Tools · analyst toolbox",
-      short: "Standalone analyst tools that run in the browser, each showing its method and reference.",
-      long: "A toolbox of 44 standalone analyst tools that run in the browser: orbits and space, launch, RF and comms, geography and maps, images and files, time, and reference. Each tool shows its method and its reference, and each is backed by an offline test." }
+      long: "Vessel transits through 28 maritime chokepoints, from Hormuz and Bab el-Mandeb to Malacca and Panama: IMF PortWatch's daily counts by ship type, as weekly means compared with the 90 days before and the same weeks a year earlier. Updated by hand once a week. Measurements only." }
   ];
   var STATUS = { live: "Live", beta: "Beta", invite: "Invite only" };
-  // v2.0: one heading per layer, in the hub drawing's order (oe/oe.js LAYERS), then the tools outside the drawing.
+  // v2.0: one heading per layer, in the hub drawing's order (oe/oe.js LAYERS).
   var GROUPS = [["all", "Every layer"], ["systems", "Systems"], ["human", "Human"], ["cyber", "Cyberspace"],
-    ["ems", "Spectrum"], ["space", "Space"], ["air", "Air"], ["land", "Land and maritime"], ["tools", "Tools"]];
+    ["ems", "Spectrum"], ["space", "Space"], ["air", "Air"], ["land", "Land and maritime"]];
   // COP's health states, in words (COP's own legend calls a stale program "no current data").
   var FRESH = { fresh: "On time", late: "Running late", stale: "No current data" };
 
@@ -430,7 +428,7 @@
   }
 
   window.TicNav = {
-    version: "2.5.2", programs: PROGRAMS.slice(), mount: mount,
+    version: "2.6", programs: PROGRAMS.slice(), mount: mount,
     minimized: function () { return document.documentElement.classList.contains("tic-house-minimized"); },
     minimize: function (min) { if (setMini) setMini(min !== false, true); }
   };
