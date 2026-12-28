@@ -230,7 +230,7 @@ class TestDoctrineAndBuild(unittest.TestCase):
         page = (src / "index.html").read_text(encoding="utf-8")
         self.assertNotRegex(page, r"\sstyle=")
         self.assertNotRegex(page, r"<script(?![^>]*\ssrc=)[^>]*>")
-        self.assertNotRegex(page, r"<(script|link)[^>]+(src|href)=\"https?://")
+        self.assertNotRegex(page, r"<(script|link)(?! rel=\"canonical\")[^>]+(src|href)=\"https?://")
         for js in ("app.js", "map.js"):
             text = (src / js).read_text(encoding="utf-8")
             self.assertNotIn("innerHTML", text, js)
