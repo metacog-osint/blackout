@@ -897,14 +897,18 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
     if src_dir.exists():
         for p in sorted(src_dir.rglob("*")):
             if p.is_file():
-                files[p.relative_to(src_dir).as_posix()] = p.read_text(encoding="utf-8")
+                files[p.relative_to(src_dir).as_posix()] = (p.read_bytes() if p.suffix == ".png"
+                                                            else p.read_text(encoding="utf-8"))
 
     out_dir = root / "site"
     out_dir.mkdir(parents=True, exist_ok=True)
     for rel, text in files.items():
         dest = out_dir / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text, encoding="utf-8", newline="\n")
+        if isinstance(text, bytes):
+            dest.write_bytes(text)
+        else:
+            dest.write_text(text, encoding="utf-8", newline="\n")
     # Subscribable feeds (kit 0.6.36): Atom and JSON Feed of every item, one pair for the anomalies and warnings, and
     # one per kind of item (the second part of the item id), under site/feeds/.
     tic_feeds.build(feed_doc, out_dir / "feeds", site=feed.SITE, title="Blackout", by=[("kind", "id:2")],
