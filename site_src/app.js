@@ -1610,6 +1610,10 @@ function renderTrends() {
     bursts.length ? h("ul", { class: "plain" }, bursts.map((b) =>
       h("li", {}, timeEl(b.start), `: ${b.datasource === "ping-slash24" ? "active probing" : b.datasource === "merit-nt" ? "darknet" : b.datasource.toUpperCase()}, ${b.countries} countries`)))
       : emptyNote("None in the 61 days read."));
+  const gaps = (doc.notes || {}).ioda_gap_events_left_out || [];
+  $("trend-bursts").append(...(gaps.length ? [h("p", { class: "one" }, "IODA events left out because they start as IODA's own signal returns from a data gap, and the signal is back at its earlier level:"),
+    h("ul", { class: "plain" }, gaps.map((g) => h("li", {}, `${(doc.countries[g.country] || {}).name || g.country}, event from `, timeEl(g.start),
+      ", no data from ", timeEl(g.gap_from), " to ", timeEl(g.gap_to))))] : []));
   $("trend-notes").replaceChildren(h("p", {}, doc.method), h("p", {}, doc.exposure_basis, " ", doc.exposure_source, "."),
     h("p", {}, "Sources: ", doc.sources.join("; "), "."));
   if (T) T.renderAll($("panel-trends"));

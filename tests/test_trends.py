@@ -228,6 +228,38 @@ class TestTrends(unittest.TestCase):
         self.assertEqual(out["2026-11-11"]["episodes"], 0)
         self.assertEqual(out["2026-11-10"]["max_score"], 100.0)  # Google traffic (gtr) is not read
 
+    def test_an_event_that_only_follows_a_data_gap_is_left_out(self):
+        start, step, now = 1_700_000_000, 600, 1_700_000_000 + 10 * 86400
+        ev = {"location": "country/EG", "datasource": "ping-slash24", "start": start, "duration": 10 * 86400}
+
+        def signals(gap, later):
+            def fetch(url):
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+                lo, hi = int(q["from"][0]), int(q["until"][0])
+                vals = []
+                for t in range(lo, hi, step):
+                    if gap and start - 4 * 86400 <= t < start - 1800:
+                        vals.append(None)
+                    else:
+                        vals.append(later if t >= start else 5600)
+                return {"data": [[{"datasource": "ping-slash24", "from": lo, "step": step, "values": vals}]]}
+            return fetch
+
+        kept, notes = trends.drop_gap_events([ev], signals(True, 5500), now)
+        self.assertEqual(kept, [])
+        self.assertEqual([n["country"] for n in notes["ioda_gap_events_left_out"]], ["EG"])
+        for gap, later in ((False, 5500), (True, 2000)):   # no gap, or still down
+            kept, notes = trends.drop_gap_events([ev], signals(gap, later), now)
+            self.assertEqual(kept, [ev])
+            self.assertEqual(len(notes["ioda_gap_checked"]), 1)
+
+        def down(url):
+            raise OSError("ioda down")
+        last = {"notes": trends.drop_gap_events([ev], signals(True, 5500), now)[1]}
+        self.assertEqual(trends.drop_gap_events([ev], down, now, last)[0], [])    # a held verdict stands
+        kept, notes = trends.drop_gap_events([ev], down, now)
+        self.assertEqual((kept, notes["ioda_gap_unchecked"]), ([ev], 1))
+
     def test_a_failed_source_is_null_never_zero(self):
         def down(url):
             raise OSError("ioda down")
@@ -252,6 +284,8 @@ class TestTrends(unittest.TestCase):
         windows = []
 
         def capped(url):
+            if "/signals/" in url:  # the data-gap check reads signals; only the event windows are counted here
+                raise OSError("not recorded")
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
             lo, hi = int(qs["from"][0]), int(qs["until"][0])
             windows.append((lo, hi))
