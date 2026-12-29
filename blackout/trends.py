@@ -44,6 +44,12 @@ just before it. The series is a count of what the sources report: it says how of
 trend arrow or judgment is made here. Raw counts are uneven by design of the sources (BGP sees small networks drop
 out), so a country is compared with itself, never with another country.
 
+Data gaps (added 29 Dec 2026): IODA can open an event when its own signal comes back after a gap, and the event then
+stays open for weeks (Egypt active probing: no data 26 Nov 12:00Z to 30 Nov 04:10Z, first reading back double the
+normal, an event from 04:40Z still open on 29 Dec with the signal flat at its normal level). A BGP or active-probing
+event of GAP_EVENT_S or more is left out, and listed in notes, when its signal had no data for GAP_MIN_S or more up
+to the event's start and the latest day of the event is within ioda.MIN_DROP_PCT of the median before the gap.
+
 A source that cannot be read leaves its fields null (never 0) and is listed in `problems`; nothing is carried over or
 filled in. Days settled (older than SETTLE_DAYS) are appended once to history/trends-days.jsonl by `archive`, so no
 day is lost when it leaves the window.
@@ -51,6 +57,7 @@ day is lost when it leaves the window.
 from __future__ import annotations
 
 import json
+import statistics
 import time
 import urllib.error
 import urllib.parse
@@ -80,6 +87,11 @@ RADAR_LIMIT = 1000
 # world's internet, and would swamp any trend, so a burst of BURST_COUNTRIES or more is left out and listed in notes.
 BURST_BIN_S = 1800
 BURST_COUNTRIES = 20
+GAP_EVENT_S = 3 * 86400  # only events this long are checked for a data gap before them
+GAP_MIN_S = 3 * 3600     # missing data this long is a gap (single missing points are common)
+GAP_END_S = 2 * 3600     # the gap ends this close before the event starts, or later
+GAP_BEFORE_S = 14 * 86400   # how far before the start the signal is read (the baseline and the gap)
+GAP_DEADLINE_S = 100.0   # no new gap check starts this long after fetch began
 STANDING_DAYS = 7        # an IODA BGP-only flag set STANDING_HOURS+ a day this many days in a row is standing:
 STANDING_HOURS = 18.0    # listed apart, never a datable outage
 
@@ -129,6 +141,120 @@ def ioda_bursts(events: list[dict]) -> dict[tuple[int, str], int]:
     return {k: len(v) for k, v in bins.items() if len(v) >= BURST_COUNTRIES}
 
 
+def _event_key(ev: dict) -> str:
+    return f"{str(ev.get('location')).split('/', 1)[-1].upper()}|{ev.get('datasource')}|{int(float(ev['start']))}"
+
+
+def _iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _points(payload: dict, datasource: str) -> tuple[list[tuple[int, float | None]], int]:
+    """[(time, value or None)] and the step of one datasource's series in a /signals/raw response."""
+    for s in ioda._series(payload):
+        step, t0 = int(s.get("step") or 0), int(s.get("from") or 0)
+        if s.get("datasource") == datasource and step:
+            return [(t0 + i * step, float(v) if isinstance(v, (int, float)) else None)
+                    for i, v in enumerate(s.get("values") or [])], step
+    raise ValueError(f"IODA signals: no {datasource} series")
+
+
+def gap_before(points: list[tuple[int, float | None]], step: int, start: int) -> tuple[int, int] | None:
+    """(from, to) of the latest gap of GAP_MIN_S or more that ends within GAP_END_S before `start`, else None."""
+    found = None
+    run_from = None
+    for t, v in points:
+        if t >= start:
+            break
+        if v is None:
+            run_from = t if run_from is None else run_from
+            continue
+        if run_from is not None and t - run_from >= GAP_MIN_S and t >= start - GAP_END_S:
+            found = (run_from, t)
+        run_from = None
+    if run_from is not None and start - run_from >= GAP_MIN_S:
+        found = (run_from, start)
+    return found
+
+
+def _gap_check(ev: dict, fetch, now: int) -> dict | None:
+    """The note for an event that only follows a data gap, or None when the event stands. Raises when unread."""
+    cc, ds, start = str(ev["location"]).split("/", 1)[1].upper(), ev["datasource"], int(float(ev["start"]))
+    end = min(start + int(float(ev.get("duration") or 0)), now)
+
+    def read(lo, hi):
+        q = urllib.parse.urlencode({"from": lo, "until": hi, "datasource": ds})
+        return _points(fetch(f"{ioda.API}/signals/raw/country/{cc}?{q}"), ds)
+
+    # A few hours past the start, so a series that stops at the gap still shows where the data returned.
+    points, step = read(start - GAP_BEFORE_S, start + GAP_END_S)
+    gap = gap_before(points, step, start)
+    if gap is None:
+        return None
+    base = [v for t, v in points if t < gap[0] and v is not None]
+    points, _ = read(max(start, end - 86400), end)
+    cur = [v for _, v in points if v is not None]
+    if len(base) < 3 or not cur:
+        return None
+    baseline, current = statistics.median(base), statistics.median(cur)
+    if baseline < ioda.MIN_BASELINE[ds] or current < baseline * (1 - ioda.MIN_DROP_PCT / 100.0):
+        return None
+    return {"country": cc, "datasource": ds, "start": _iso(start), "gap_from": _iso(gap[0]), "gap_to": _iso(gap[1]),
+            "baseline": round(baseline, 1), "current": round(current, 1)}
+
+
+def drop_gap_events(events: list[dict], fetch, now: int, previous: dict | None = None,
+                    clock=time.monotonic, started: float | None = None) -> tuple[list[dict], dict]:
+    """(events without those that only follow a data gap, notes). `previous` (the last published trends document)
+    saves reading again what was found not to follow a gap, and keeps a left-out event out when this run cannot
+    read it."""
+    started = clock() if started is None else started
+    prior = (previous or {}).get("notes") or {}
+    checked = set(prior.get("ioda_gap_checked") or [])
+    held = {f"{n['country']}|{n['datasource']}|{n['start']}": n for n in prior.get("ioda_gap_events_left_out") or []}
+    bursts = ioda_bursts(events)
+    cands = {}
+    for ev in events:
+        if not isinstance(ev, dict) or ev.get("datasource") not in HOURS_SIGNALS:
+            continue
+        try:
+            s, dur = int(float(ev["start"])), float(ev.get("duration") or 0)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if (dur < GAP_EVENT_S or not str(ev.get("location")).startswith("country/")
+                or (s // BURST_BIN_S * BURST_BIN_S, ev["datasource"]) in bursts):
+            continue
+        cands[_event_key(ev)] = ev
+
+    def held_key(k):
+        cc, ds, s = k.split("|")
+        return f"{cc}|{ds}|{_iso(int(s))}"
+
+    out, keep_checked, unchecked, drop = [], [], [], set()
+    for k, ev in sorted(cands.items(), key=lambda kv: (held_key(kv[0]) not in held, -float(kv[1]["duration"]))):
+        if k in checked:
+            keep_checked.append(k)
+            continue
+        note = held.get(held_key(k))
+        try:
+            if clock() - started > GAP_DEADLINE_S:
+                raise TimeoutError("gap-check time used up")
+            note = _gap_check(ev, fetch, now)
+            if note is None:
+                keep_checked.append(k)
+        except Exception:  # noqa: BLE001 - listed as unchecked; a held verdict stands
+            if note is None:
+                unchecked.append(k)
+        if note is not None:
+            drop.add(k)
+            out.append(note)
+    kept = [ev for ev in events
+            if not (isinstance(ev, dict) and ev.get("datasource") in HOURS_SIGNALS and ev.get("start") is not None
+                    and str(ev.get("location")).startswith("country/") and _event_key(ev) in drop)]
+    return kept, {"ioda_gap_events_left_out": sorted(out, key=lambda n: (n["start"], n["country"])),
+                  "ioda_gap_checked": sorted(keep_checked), "ioda_gap_unchecked": len(unchecked)}
+
+
 def _transient(exc: BaseException) -> bool:
     """A read that failed by waiting too long or by a dropped connection, which a second try may get past."""
     if isinstance(exc, urllib.error.HTTPError):
@@ -152,6 +278,7 @@ def ioda_retrying(fetch, tries: int = IODA_TRIES, pause=IODA_PAUSE_S, budget_s: 
                     raise
                 sleep(wait)
         raise AssertionError("unreachable")
+    get.once = fetch   # the plain read, for checks that are not worth a second try
     return get
 
 
@@ -167,7 +294,8 @@ def carried_ioda(previous: dict | None, first_day: str) -> tuple[dict, dict] | N
         for day, r in ((c or {}).get("days") or {}).items():
             if day >= first_day and isinstance(r, dict) and any(k in r for k in IODA_FIELDS):
                 out.setdefault(cc, {})[day] = {k: r[k] for k in IODA_FIELDS if k in r}
-    info = {"generated_at": previous.get("generated_at"), "through_day": previous.get("today"),
+    info = {"gap_notes": {k: v for k, v in (previous.get("notes") or {}).items() if k.startswith("ioda_gap_")},
+            "generated_at": previous.get("generated_at"), "through_day": previous.get("today"),
             "bursts_left_out": (previous.get("notes") or {}).get("ioda_bursts_left_out") or []}
     return out, info
 
@@ -328,7 +456,7 @@ def _sum_window(days: dict[str, dict], dates: list[str], read: dict) -> dict:
 def build(ioda_events: list[dict] | None, radar_outages: list[dict] | None, radar_anomalies: list[dict] | None,
           now: datetime, problems: list[dict] | None = None, days: int = DAYS,
           netblocks_posts: list[dict] | None = None, satcom_daily: dict | None = None,
-          ioda_carry: tuple[dict, dict] | None = None) -> dict:
+          ioda_carry: tuple[dict, dict] | None = None, gap_notes: dict | None = None) -> dict:
     """The trends document. Inputs that are None were not read: their fields are null throughout. `ioda_carry`
     (carried_ioda) stands in for ioda_events that were not read: the last run's IODA days, marked `ioda_carried`."""
     now = now.astimezone(timezone.utc)
@@ -352,6 +480,7 @@ def build(ioda_events: list[dict] | None, radar_outages: list[dict] | None, rada
     notes: dict = {"ioda_bursts_left_out": ioda_carry[1]["bursts_left_out"] if ioda_carry is not None else [
         {"start": datetime.fromtimestamp(t, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "datasource": ds,
          "countries": n} for (t, ds), n in sorted(bursts.items()) if first <= t < last]}
+    notes.update(ioda_carry[1].get("gap_notes") or {} if ioda_carry is not None else gap_notes or {})
     if radar_outages is not None or radar_anomalies is not None:
         rd, rnotes = radar_daily(radar_outages, radar_anomalies, first, last)
         notes.update(rnotes)
@@ -418,7 +547,9 @@ def build(ioda_events: list[dict] | None, radar_outages: list[dict] | None, rada
                    "(a magnitude, not a percentage), Cloudflare Radar annotated outages with Cloudflare's stated "
                    "cause, and Radar verified traffic anomalies not covered by an annotation. IODA events of one "
                    f"datasource starting in the same half hour in {BURST_COUNTRIES} or more countries are IODA's own "
-                   "collection, not the world's internet, and are left out (listed in notes). Windows end on the "
+                   "collection, not the world's internet, and are left out (listed in notes). An event of "
+                   "three days or more that starts as its signal returns from a data gap, with the latest day back at "
+                   "the level before the gap, is left out too (listed in notes). Windows end on the "
                    "last complete UTC day and are set against the same number of days before. Counts of what the "
                    "sources report, not a judgment of cause; compare a country with itself. NetBlocks posts naming "
                    "the country (from its hashtags, or names when it uses none), those about connectivity, and the "
@@ -526,6 +657,7 @@ def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_g
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     first_dt = _midnight(now) - timedelta(days=days - 1)
     problems: list[dict] = []
+    started = time.monotonic()
     ioda_events = radar_out = radar_anom = ioda_carry = None
     ioda_fetch = ioda_retrying(ioda_fetch, pause=ioda_pause)
     try:
@@ -571,7 +703,18 @@ def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_g
         except Exception as exc:  # noqa: BLE001
             problems.append({"source": f"trends:{key.replace('_', '-')}",
                              "error": f"{type(exc).__name__}: {exc}"[:200]})
-    return build(ioda_events, radar_out, radar_anom, now, problems, days, netblocks_posts, satcom_daily, ioda_carry), problems
+    gap_notes = None
+    if ioda_events is not None:
+        last_doc = None
+        if previous is not None:
+            try:
+                last_doc = previous()
+            except Exception:  # noqa: BLE001 - every long event is then read again
+                pass
+        ioda_events, gap_notes = drop_gap_events(ioda_events, ioda_fetch.once, int(now.timestamp()), last_doc,
+                                                 started=started)
+    return (build(ioda_events, radar_out, radar_anom, now, problems, days, netblocks_posts, satcom_daily, ioda_carry,
+                  gap_notes), problems)
 
 
 def settled_rows(doc: dict, now: datetime | None = None) -> list[dict]:
