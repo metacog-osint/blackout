@@ -128,8 +128,9 @@ Everything here is an observation with direction `neutral`.
   IODA's own outage events on the network, else the longest run of points 5% or more low in the last 24 hours, else the
   last 3 hours.
 - **Status feeds** (`BO-IND-7`): incidents a provider lists as open (AWS, Google Cloud, Google Workspace, Azure,
-  Microsoft 365, Apple, Cloudflare, Akamai, Zoom, Slack, Starlink, GitHub, Viasat MSS). An incident with no update in
-  14 days is listed as long-running, at `routine`.
+  Microsoft 365, Apple, Cloudflare, Akamai, Zoom, Slack, Starlink, GitHub, Viasat MSS). An incident is an `anomaly` while
+  its provider's last update (or its start) is less than a day old, or when the feed gives no time; after that it is
+  `routine`. With no update in 14 days it is also listed as long-running.
 - **Onsets close together** (`BO-IND-8`): two or more providers within 2 hours. That does not by itself show a shared
   cause or a cascade.
 

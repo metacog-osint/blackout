@@ -193,6 +193,10 @@ RECENT_HOURS = 24        # ... both inside the last 24 h
 # (14 Nov 2026: AWS me-south-1 and me-central-1, open since 1-2 Mar 2026 and last updated 15 Sep, and Akamai's
 # Indonesia-Singapore edge issue, last updated 29 Oct, made up three of the five "open incidents").
 QUIET_DAYS = 14
+# An open incident is an anomaly only while its provider is still updating it. After a day with no update it stays
+# listed at routine: notices left open for days (a security advisory, a telemetry change) otherwise read as a new
+# anomaly on every run.
+ROUTINE_AFTER_DAYS = 1
 
 AWS_NORMAL = "service is operating normally"
 AWS_REGION_RE = re.compile(r"^(?P<service>.+?)-(?P<region>(?:[a-z]{2}|eusc)(?:-gov|-iso[a-z]*)?-[a-z]+-\d+)$")

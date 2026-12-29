@@ -1137,7 +1137,8 @@ class TestStatusFeeds(unittest.TestCase):
         self.assertEqual(uae["tier"], "routine")
         self.assertTrue(uae["title"].endswith("(me-central-1) (open; no update in 58 days)"), uae["title"])
         self.assertIn("not as a current incident", uae["summary"])
-        self.assertEqual({p["tier"] for p in items if "no update in" not in p["title"]} - {"anomaly"}, set())
+        for p in items:
+            self.assertEqual(p["tier"] == "routine", "no update in" in p["summary"], p["title"])
         # A time the feed doesn't give is never guessed: that incident counts as current.
         blind = status_feeds.mark_quiet([{"feed": "x", "updated_at": None, "started_at": None}], "2026-11-13T01:00:00Z")
         self.assertEqual((blind[0]["quiet_days"], blind[0]["long_running"]), (None, False))
@@ -1403,6 +1404,36 @@ class TestStatusFeeds(unittest.TestCase):
         self.assertEqual({i["feed"] for i in incs}, {"aws", "m365", "akamai", "zoom"})
 
 
+class TestProviderNoteTier(unittest.TestCase):
+    # Start and last-update times of notices the providers left open in December 2026.
+    NOTICES = [("akamai", "pzz0wgbr70h6", "2026-12-20T14:16:00Z", "2026-12-20T14:16:00Z"),
+               ("akamai", "vmj2bszgktcj", "2026-12-14T17:04:00Z", "2026-12-14T18:14:00Z"),
+               ("akamai", "3kbxzql2y9hv", "2026-12-10T15:36:00Z", "2026-12-11T15:53:00Z"),
+               ("cloudflare", "qknwl1v68721", "2026-12-18T07:25:49Z", "2026-12-21T15:35:44Z")]
+
+    def _tiers(self, generated):
+        incs = [{"feed": f, "provider": f, "incident_id": i, "title": i, "status": "investigating",
+                 "started_at": s, "updated_at": u, "link": "https://example.invalid/"}
+                for f, i, s, u in self.NOTICES if u <= generated]
+        feats = feed._provider_features({"provider_incidents": status_feeds.mark_quiet(incs, generated)},
+                                        generated, generated, "actual")
+        return {f["properties"]["id"].rsplit(":", 1)[1]: f["properties"]["tier"] for f in feats}
+
+    def test_replay_of_21_to_27_december_drops_standing_notices(self):
+        for day in range(23, 28):
+            self.assertEqual(set(self._tiers(f"2026-12-{day}T12:00:00Z").values()), {"routine"}, day)
+        self.assertEqual(self._tiers("2026-12-21T16:00:00Z")["qknwl1v68721"], "anomaly")  # updated that hour
+        self.assertEqual(self._tiers("2026-12-21T16:00:00Z")["pzz0wgbr70h6"], "routine")
+
+    def test_an_outage_the_provider_is_still_updating_stays_an_anomaly(self):
+        incs, _, _ = status_feeds.fetch_status_feeds(fetch=status_fetch(LIVE_FEEDS))
+        m365 = [i for i in incs if i["feed"] == "m365"]
+        feats = feed._provider_features(
+            {"provider_incidents": status_feeds.mark_quiet(m365, "2026-11-12T21:30:00Z")},
+            "2026-11-12T21:30:00Z", "2026-11-13T21:30:00Z", "actual")
+        self.assertEqual({f["properties"]["tier"] for f in feats}, {"anomaly"})
+
+
 class TestProviderFeed(unittest.TestCase):
     def _snap(self, feeds=None):
         asn_recs, _ = asn_watch.fetch_asn_watch(KPUNET, fetch=asn_fetch(ASN_EVENTS), now=ASN_EVENTS["now"])
@@ -1418,8 +1449,8 @@ class TestProviderFeed(unittest.TestCase):
         self.assertEqual(lint_errors(fc), {})
         prov = [f["properties"] for f in fc["features"] if f["properties"].get("warning_problem_id") == "BO-WP-3"]
         self.assertEqual(sorted(p["indicator_id"] for p in prov), ["BO-IND-6"] + ["BO-IND-7"] * 6 + ["BO-IND-8"])
-        for p in prov:  # an incident with no update in 14 days is long-running: routine, not an anomaly (14 Nov 2026)
-            quiet = "(open; no update in" in p["title"]
+        for p in prov:  # an incident its provider hasn't updated in a day is routine, not an anomaly
+            quiet = p["indicator_id"] == "BO-IND-7" and "no update in" in p["summary"]
             self.assertEqual((p["kind"], p["tier"], p["direction"], p["status_class"]),
                              ("observation", "routine" if quiet else "anomaly", "neutral", "reported"))
             self.assertNotIn("probability", p)
