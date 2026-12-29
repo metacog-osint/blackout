@@ -23,6 +23,16 @@ def _countries():
 
 
 @cache
+def _rings():
+    """(bbox, ring, code) for every outline ring, smallest area first. The outlines have no holes, so an enclave
+    (Lesotho, San Marino, the Vatican) also lies inside its neighbour's ring; the smallest ring holding a point is
+    the right one."""
+    rings = [(r, c["cc"]) for c in _countries() for r in c["rings"]]
+    rings.sort(key=lambda rc: abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(rc[0], rc[0][1:]))))
+    return [(_box(r), r, cc) for r, cc in rings]
+
+
+@cache
 def _names():
     out = {}
     for c in _countries():
@@ -54,11 +64,9 @@ def country_at(lat: float, lon: float, within_km: float = 0.0) -> str | None:
     no further than within_km. The rings are thinned to about 5 km, so within_km=5 reads a harbour or a coast
     town as its country; the default, 0, keeps every point outside the rings at sea.
     """
-    for c in _countries():
-        b = c["bbox"]
-        if b[0] <= lon <= b[2] and b[1] <= lat <= b[3]:
-            if any(_in_ring(lon, lat, r) for r in c["rings"]):
-                return c["cc"]
+    for b, ring, cc in _rings():
+        if b[0] <= lon <= b[2] and b[1] <= lat <= b[3] and _in_ring(lon, lat, ring):
+            return cc
     return _nearest_country(lat, lon, within_km) if within_km > 0 else None
 
 
@@ -351,8 +359,7 @@ def subdivision_at(lat: float, lon: float) -> str | None:
     """ISO 3166-2 code of the state at a point ("US-HI"), or None at sea, outside the covered countries (the United
     States for now; territories such as Puerto Rico have their own ISO country code). Outlines are Natural Earth
     1:10m (geo/subdivisions.json): within about 1 km of a state line or coast a point can get the neighbour or None
-    (checked 15 Nov 2026: Fargo ND, West Fargo ND and Moorhead MN right; at Grand Forks the line sits about 1 km east
-    of the Red River)."""
+    (checked 15 Nov 2026 on cities that share a state line; along a river border the line can sit about 1 km off)."""
     for sd in _subdivisions():
         b = sd["bbox"]
         if b[0] <= lon <= b[2] and b[1] <= lat <= b[3] and any(_in_ring(lon, lat, r) for r in sd["rings"]):

@@ -18,7 +18,7 @@ drawn on one map (COP) and scored (Verdict).
 | `corrections/` | The suite's corrections log (`tic-correction/1`, append-only); `tools/build_corrections.py` writes it to [`docs/corrections.md`](docs/corrections.md). [`docs/standards.md`](docs/standards.md) is the versioned front page of the analytic standards, and [`docs/oovs-mapping.md`](docs/oovs-mapping.md) maps them to the OWASP OSINT Verification Standard |
 | `cards/` | A method card per live program (`tic-method-card/1`): what it measures, the judgments it makes, its baseline, its known failure modes and what it shows when a source fails. `tools/build_cards.py` writes them, with each program's licence from the registry, to [`docs/method-cards.md`](docs/method-cards.md) |
 | `templates/doctrine/` | A program's registers: requirements, indicators and warning problems, assumptions, function map, sources, method |
-| `tools/` | `sync.py` copies the kit into a program as `doctrine/kit/`; `build_js.py` and `build_schema.py` regenerate from `vocab/`; `lint_live.py` lints every program's live feed with this kit |
+| `tools/` | `sync.py` copies the kit into a program as `doctrine/kit/`; `build_js.py` and `build_schema.py` regenerate from `vocab/`; `lint_live.py` lints every program's live feed with this kit; `link_preview.py` gives a site its link preview, canonical links, `robots.txt` and sitemap ([`docs/link-previews.md`](docs/link-previews.md)) |
 
 **Use in a program**
 
@@ -187,6 +187,19 @@ one. `valid_until` and `data_as_of` join `published_at` as fields that change on
 content edits, not runs. Without the option a program's log is unchanged.
 
 
+**0.6.43 (28 Dec 2026): `tips.cite()` sends only the list of independence groups.** The "+"-joined
+`independence_group` string is gone from a cited tip. `ladder.source_group()` and the tip reader use
+`independence_groups`, so coverage counts are unchanged. Readers need kit 0.6.40 or later.
+
+**0.6.42 (28 Dec 2026): the privacy guard reads three words in a row and keeps a second list.** `guard` also checks
+each run of three neighbouring word pieces. Six more blocked terms, held as hashes like the rest, apply to code,
+pages, documents, file names and commit messages, and not to data files, where the same words are ordinary.
+
+**0.6.41 (28 Dec 2026): `country_at` reads enclaves.** The country outlines have no holes, so a point in Lesotho,
+San Marino or Vatican City came back as the country around it. `country_at` now returns the smallest outline that
+holds the point. `countries_overlapping` still names both countries for a shape inside an enclave.
+Vatican City's outline is now a hand-set approximate box, because Natural Earth's rounded ring missed the city.
+
 **0.6.40 (24 Dec 2026): a tip's independence groups are a list.** `tips.cite()` adds `independence_groups`, the
 sorted list of the upstream groups a tip rests on (or the producer program), so a group name with "+" in it stays
 whole. The contract and schema accept the list on any source, and `contract.source_groups()` reads either form; the
@@ -353,4 +366,5 @@ Code: MIT. Vocabulary files restate public US government and allied publications
 
 ## AI assistance
 
-This repository is built with AI coding assistance (Anthropic's Claude Code). The Intelligence Company is responsible for everything published here.
+The Intelligence Company builds and maintains this repository with AI coding agents (Anthropic's Claude Code).
+Automated tests run on each pull request.

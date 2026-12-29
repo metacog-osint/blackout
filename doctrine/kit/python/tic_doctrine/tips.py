@@ -254,6 +254,7 @@ def tips(items: list[dict], interests_doc: dict, now: datetime | None = None) ->
             if hit is None:
                 continue
             upstream = [{"lineage_id": s.get("lineage_id"), "independence_group": s.get("independence_group"),
+                         "independence_groups": s.get("independence_groups"),
                          "publisher": s.get("publisher")} for s in item.get("sources") or []]
             out.append({
                 "interest_id": interest["id"], "indicator_id": interest.get("indicator_id"), "areas": hit,
@@ -286,11 +287,11 @@ def cite(tip: dict, accessed_at: datetime | None = None) -> dict:
     """A contract-v2 source entry for a consumer's item that rests on this tip. The lineage and independence group are
     the upstream source's when the producer's item has one, so a tip that traces to the same original source as
     something the consumer already holds counts once; otherwise the producer program is the lineage. The groups are a
-    list (`independence_groups`), so a group name with "+" in it stays whole; `independence_group` still carries them
-    joined with "+" for readers of kit 0.6.39 and earlier, and is dropped from cite() in a later release."""
+    list (`independence_groups`), so a group name with "+" in it stays whole."""
     entry = program_entry(tip["program"])
     name = entry.get("name") or tip["program"]
-    groups = sorted({u["independence_group"] for u in tip.get("upstream", []) if u.get("independence_group")})
+    groups = sorted({g for u in tip.get("upstream", [])
+                     for g in u.get("independence_groups") or [u.get("independence_group")] if g})
     lineages = sorted({u["lineage_id"] for u in tip.get("upstream", []) if u.get("lineage_id")})
     src = {
         "publisher": f"{name}, The Intelligence Company",
@@ -300,7 +301,6 @@ def cite(tip: dict, accessed_at: datetime | None = None) -> dict:
         "url": tip.get("link") or entry.get("feed") or entry.get("site") or "",
         "descriptor": f"Tip from {name}: {tip.get('tier')} {tip.get('kind')}, {tip.get('status_class')} (item {tip.get('item_id')})",
         "lineage_id": lineages[0] if len(lineages) == 1 else f"{tip['program']}:{tip.get('item_id')}",
-        "independence_group": "+".join(groups) if groups else tip["program"],  # kept for one release (kit 0.6.40)
         "independence_groups": groups or [tip["program"]],
         "accessed_at": _iso(accessed_at or datetime.now(timezone.utc)),
     }
