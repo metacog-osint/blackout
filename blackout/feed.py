@@ -494,6 +494,7 @@ def _provider_features(snapshot: dict, generated: str, valid_until: str, status:
             when.append(f"last update {inc['updated_at']}")
         details = [x for x in (inc.get("status"), inc.get("severity") and f"severity {inc['severity']}",
                                inc.get("service")) if x]
+        stale = bool(inc.get("long_running")) or (inc.get("quiet_days") or 0) >= status_feeds.ROUTINE_AFTER_DAYS
         summary = (f"{f['label']}'s status feed lists this incident as open"
                    + (f" ({', '.join(when)})" if when else "") + ". "
                    + (f"{'; '.join(details)}. " if details else "")
@@ -501,7 +502,9 @@ def _provider_features(snapshot: dict, generated: str, valid_until: str, status:
                       + (f" and {len(where) - 12} more" if len(where) > 12 else "") + ". " if where else "")
                    + (f"{f['label']} has posted no update in {inc['quiet_days']} days, so Blackout lists it as "
                       f"long-running (no update in {status_feeds.QUIET_DAYS} days or more), not as a current incident. "
-                      if inc.get("long_running") else "")
+                      if inc.get("long_running") else
+                      f"{f['label']} has posted no update in a day or more, so Blackout lists it at routine. "
+                      if stale else "")
                    + "Reported by the provider; Blackout does not assess its cause.")
         slug = "".join(ch if ch.isalnum() else "-" for ch in str(inc["incident_id"]).lower()).strip("-")[:80]
         loc = f" ({', '.join(inc['locations'][:3])})" if inc.get("locations") else ""
@@ -515,7 +518,7 @@ def _provider_features(snapshot: dict, generated: str, valid_until: str, status:
         feats.append({"type": "Feature", "geometry": None, "properties": _rev21({
             **common,
             **told,
-            "tier": "routine" if inc.get("long_running") else "anomaly",
+            "tier": "routine" if stale else "anomaly",
             "id": f"blackout:provider-status:{inc['feed']}:{slug}",
             "title": f"{f['label']}: {inc['title']}{loc}{quiet}",
             "summary": summary,
