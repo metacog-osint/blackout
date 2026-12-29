@@ -79,7 +79,9 @@ def source_group(src: dict) -> tuple[str, str] | None:
     """(group id, label) for a source: its independence group, else its publisher, else its id."""
     if not isinstance(src, dict):
         return None
-    gid = src.get("independence_group") or src.get("publisher") or src.get("id")
+    many = src.get("independence_groups")  # a source resting on several groups counts as that combination
+    gid = ("+".join(sorted(set(many))) if isinstance(many, list) and many and all(isinstance(g, str) for g in many)
+           else src.get("independence_group") or src.get("publisher") or src.get("id"))
     if not gid:
         return None
     return str(gid), str(src.get("publisher") or gid)

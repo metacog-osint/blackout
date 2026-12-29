@@ -5,9 +5,10 @@
     python tic.py guard --hash         read terms from stdin, one per line, and print their hashes
 
 The blocked terms are stored only as salted hashes, so this public file does not list them. Each line is
-split into candidate tokens (drive paths, words, word pairs, and the pieces of words joined by "-" or "_"),
+split into candidate tokens (drive paths, words, word pairs, and the pieces of words joined by "-" or "_", up
+to three in a row),
 and each token's hash is looked up. A finding
-names the file and line and never echoes the term. To add a term, run --hash and paste the result below.
+names the file and line and never echoes the term. A second list is not applied to data files (DATA_PATHS). To add a term, run --hash and paste the result below.
 
 --base needs the base commit in the clone (actions/checkout with fetch-depth: 0). When the base is empty, all
 zeros (a push that creates a branch) or not in the clone, the guard says so and checks the last commit against
@@ -41,6 +42,17 @@ BLOCKED = frozenset({
     "d02faba4532ec033685e77cb",
     "e861a48b27a03823f674f909",
 })
+
+# Terms that are private in prose but ordinary in data: they are not looked up in DATA_PATHS.
+BLOCKED_IN_TEXT = frozenset({
+    "3f84f56f6b279b397e4d61ca",
+    "45c816d155782f5315b292cc",
+    "7e990064a09dce5956e1498a",
+    "ba1491a6cf84fefe0bb6eecd",
+    "bca3aad08d5f1363ceba4181",
+    "c12d789d10dc4da50db0584e",
+})
+DATA_PATHS = re.compile(r"(?:^|/)data/|\.(?:geojson|csv)$|^(?:site/veterans/|veterans-day/|tests/veterans)")
 
 DRIVE = re.compile(r"(?<![A-Za-z])([A-Za-z]):[\\/]+([^\\/\s\"'`<>|:*?]+)")
 POSIX_DRIVE = re.compile(r"(?<![\w.-])/([a-z])/([\w.~-]+)")
@@ -78,10 +90,17 @@ def tokens(line: str):
         yield p
         if i + 1 < len(pieces):
             yield f"{p} {pieces[i + 1]}"
+        if i + 2 < len(pieces):
+            yield f"{p} {pieces[i + 1]} {pieces[i + 2]}"
 
 
 def blocked(line: str, terms=BLOCKED) -> bool:
     return any(digest(t) in terms for form in plain(line) for t in tokens(form))
+
+
+def flagged(path: str, line: str) -> bool:
+    """True when a line of this file, or the file's own name, has a term that is blocked there."""
+    return blocked(line, BLOCKED if DATA_PATHS.search(path) else BLOCKED | BLOCKED_IN_TEXT)
 
 
 def added_lines(diff: str):
@@ -171,7 +190,7 @@ def main(argv) -> int:
     else:
         print(__doc__)
         return 2
-    found = [(path, num) for path, num, text in lines if blocked(text)]
+    found = [(path, num) for path, num, text in lines if flagged(path, text)]
     for path, num in found:
         where = f"{path}:{num}" if num else f"{path} (file name)"
         print(f"guard: {where} has a local path, machine name, private file name or private term. Remove it.")
