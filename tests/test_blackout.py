@@ -230,7 +230,9 @@ class TestDoctrineAndBuild(unittest.TestCase):
         page = (src / "index.html").read_text(encoding="utf-8")
         self.assertNotRegex(page, r"\sstyle=")
         self.assertNotRegex(page, r"<script(?![^>]*\ssrc=)[^>]*>")
-        self.assertNotRegex(page, r"<(script|link)(?! rel=\"canonical\")[^>]+(src|href)=\"https?://")
+        # The one script from another host is the page view counter (tests/test_page_counter.py).
+        self.assertEqual(re.findall(r"<(?:script|link)(?! rel=\"canonical\")[^>]+(?:src|href)=\"(https?://[^\"]+)", page),
+                         ["https://static.cloudflareinsights.com/beacon.min.js"])
         for js in ("app.js", "map.js"):
             text = (src / js).read_text(encoding="utf-8")
             self.assertNotIn("innerHTML", text, js)
@@ -238,9 +240,11 @@ class TestDoctrineAndBuild(unittest.TestCase):
         csp = next(line for line in (src / "_headers").read_text(encoding="utf-8").splitlines()
                    if "Content-Security-Policy" in line)
         self.assertNotIn("unsafe-inline", csp)
-        # OpenFreeMap tiles for the map; COP's health check for the house bar's freshness dots (tic-nav v2.0)
+        # OpenFreeMap tiles for the map; COP's health check for the house bar's freshness dots (tic-nav v2.0);
+        # Cloudflare Web Analytics for the page view counter
         self.assertEqual(sorted(set(re.findall(r"https://[^\s;]+", csp))),
-                         ["https://cop.theintelligence.company", "https://noisefloor.theintelligence.company",
+                         ["https://cloudflareinsights.com", "https://cop.theintelligence.company",
+                          "https://noisefloor.theintelligence.company", "https://static.cloudflareinsights.com",
                           "https://tiles.openfreemap.org"])
         self.assertIn('data-health="on"', page)
         # "Elsewhere today" (tic-related.js from the hub): a hidden card the module fills from COP's index
