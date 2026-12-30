@@ -25,6 +25,7 @@ One entry per item and status. The status is the item's tier and response_stage 
 entry; when its level moves it gets a new entry, so a reader sees the move; an edit with no move updates the same
 entry. Nothing is kept between runs: the entry id is made from the item's subject_id (else its id) and its status.
 The entry's time is the item's last_change_at, else its event_start, else its published_at.
+It opens the item's visual, else the item's link, else its first source with an address, else the home page.
 
 Entries say what the item is, in the program's own words: its title and summary as published, its kind and tier,
 and for a judgment its probability, likelihood term and confidence exactly as the item states them, never
@@ -38,6 +39,8 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlsplit
+
+from .contract import web_address
 
 FORMAT = "tic-feeds/1"
 ATOM_NS = "http://www.w3.org/2005/Atom"
@@ -127,6 +130,14 @@ def host(site: str) -> str:
 
 # ---------------------------------------------------------------- entries
 
+def entry_url(props: dict, site: str) -> str:
+    """The page an entry opens: the item's visual, its `link`, the first source with an address, or the home page."""
+    vis = props.get("visual")
+    urls = [vis.get("url") if isinstance(vis, dict) else None, props.get("link")]
+    urls += [s.get("url") for s in props.get("sources") or [] if isinstance(s, dict)]
+    return next((u for u in urls if web_address(u)), site.rstrip("/") + "/")
+
+
 def entry(feature: dict, site: str, status_keys=STATUS_KEYS) -> dict | None:
     """One feed entry for an item, or None for an item with no id or no time."""
     p = (feature or {}).get("properties") or {}
@@ -137,7 +148,7 @@ def entry(feature: dict, site: str, status_keys=STATUS_KEYS) -> dict | None:
     st = status(p, status_keys)
     eid = f"tag:{host(site)},{TAG_YEAR}:" + quote(str(key), safe=":-._~@") + "".join(
         "/" + quote(s, safe=":-._~") for s in st)
-    url = ((p.get("visual") or {}).get("url") if isinstance(p.get("visual"), dict) else None) or site.rstrip("/") + "/"
+    url = entry_url(p, site)
     title = str(p.get("title") or key)
     summary = str(p.get("summary") or "")
     facts = [f"Kind: {p.get('kind') or 'observation'}.", f"Tier: {TIER_WORDS.get(p.get('tier'), p.get('tier') or 'routine')}."]

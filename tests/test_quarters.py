@@ -80,6 +80,20 @@ class QuarterTests(unittest.TestCase):
         self.assertEqual(q4["countries"][0]["cc"], "IR")
         self.assertEqual(q4["months"], [{"month": "2026-10", "hours": 3.0, "episodes": 1}])
 
+    def test_a_darknet_only_day_counts_no_episode(self):
+        rows = held("2026-11-22", "2026-11-23") + [
+            {"kind": "country", "day": "2026-11-22", "country": "AE", "episodes": 39, "hours": 0.0,
+             "hours_by_signal": {"merit-nt": 11.0}},
+            {"kind": "country", "day": "2026-11-23", "country": "AE", "episodes": 2, "hours": 1.0,
+             "hours_by_signal": {"merit-nt": 3.0, "bgp": 1.0}}]
+        q4 = quarters.build(rows)["quarters"][0]
+        self.assertEqual((q4["countries"][0]["episodes"], q4["total"]["episodes"], q4["months"][0]["episodes"]), (2, 2, 2))
+
+    def test_committed_november_leaves_out_its_darknet_only_episodes(self):
+        rows = [r for r in quarters.read_rows(ROOT / "history" / archive.TRENDS_FILE) if r["day"][:7] == "2026-11"]
+        self.assertEqual(sum(r.get("episodes") or 0 for r in rows if r["kind"] == "country"), 663)
+        self.assertEqual(quarters.build(rows)["quarters"][0]["total"]["episodes"], 228)
+
     def test_empty_archive(self):
         self.assertEqual(quarters.build([])["quarters"], [])
         self.assertEqual(quarters.read_rows(ROOT / "no-such-file.jsonl"), [])

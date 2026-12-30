@@ -3,7 +3,8 @@ history/trends-days.jsonl (blackout/trends.py, blackout/archive.py).
 
 For each calendar quarter (UTC days) that the archive holds any day of, per country and in all:
 
-  episodes        IODA outage episodes started (BGP, active probing or darknet merged; darknet alone not counted)
+  episodes        IODA outage episodes started (BGP, active probing or darknet merged; darknet alone not counted, so a day
+                  whose only IODA hours are darknet's counts none: rows archived before 6 Dec 2026 counted them)
   hours           outage hours on BGP or active probing, less the hours of standing flags (a BGP-only flag that never
                   clears: marked `standing: true` on the day, or found again by trends.standing_runs over the whole
                   archive, since rows archived before 20 Nov 2026 carry no mark), given apart as `standing_hours`
@@ -71,6 +72,15 @@ def standing_days(rows: list[dict]) -> set[tuple[str, str]]:
     return out
 
 
+def episodes(r: dict) -> int | None:
+    """A day row's episodes, none when its only IODA hours are the darknet's (rows archived before 6 Dec 2026 counted
+    those). A day that held both kinds keeps its count, which the row cannot split."""
+    signals = r.get("hours_by_signal")
+    if r.get("episodes") and signals and not (set(signals) & {"bgp", "ping-slash24"}):
+        return 0
+    return r.get("episodes")
+
+
 def build(rows: list[dict], names: dict[str, str] | None = None) -> dict:
     from blackout import archive
     names = names or {}
@@ -88,8 +98,7 @@ def build(rows: list[dict], names: dict[str, str] | None = None) -> dict:
         if r.get("kind") != "country" or not r.get("country"):
             continue
         c = per.setdefault(q, {}).setdefault(r["country"], {})
-        if r.get("episodes") is not None:
-            _add(c, "episodes", r["episodes"])
+        _add(c, "episodes", episodes(r))
         if r.get("hours") is not None:
             standing = (r["country"], day) in standing_at
             _add(c, "standing_hours" if standing else "hours", r["hours"])
@@ -122,7 +131,7 @@ def build(rows: list[dict], names: dict[str, str] | None = None) -> dict:
                 m = months.setdefault(x["day"][:7], {"hours": 0.0, "episodes": 0})
                 if (x.get("country"), x["day"]) not in standing_at:
                     m["hours"] = round(m["hours"] + (x.get("hours") or 0), 2)
-                m["episodes"] += x.get("episodes") or 0
+                m["episodes"] += episodes(x) or 0
         quarters.append({"quarter": q, "first": first.isoformat(), "last": last.isoformat(), "days": n_days,
                          "days_held": len(days), "held_from": days[0] if days else None,
                          "held_to": days[-1] if days else None, "complete": len(days) == n_days,

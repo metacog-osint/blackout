@@ -30,6 +30,23 @@ python doctrine/kit/tic.py health doctrine/sources.json --out doctrine/health.js
 python doctrine/kit/tic.py history site/data/feed.geojson --dir history --ended site/data/ended.geojson
 ```
 
+**Privacy guard in a program.** The guard is a reusable workflow. It fails a pull request, or a push to `main`, that
+adds a local path, a machine name or a private file name. Save this as `.github/workflows/privacy-guard.yml` in the
+program, with its own default branch in `branches`. Its check appears on a pull request as `guard / guard`.
+
+```yaml
+name: privacy-guard
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  guard:
+    uses: metacog-osint/tic-doctrine/.github/workflows/privacy-guard.yml@main
+```
+
 **Tips between programs (0.4.0, 1 Nov 2026).** Each dataset is collected once, by the program that owns it
 (`vocab/programs.json`); the others read the owner's findings instead of collecting them again. A program lists what it
 wants in `doctrine/interests.json` (areas as country sets, then interests: which programs, tiers, response stages,
@@ -187,6 +204,30 @@ one. `valid_until` and `data_as_of` join `published_at` as fields that change on
 content edits, not runs. Without the option a program's log is unchanged.
 
 
+**0.6.48 (30 Dec 2026): copied alternatives are a warning, and three register rows match the live feeds.** The linter
+warns when two or more judgments of a feed list the same alternatives, because alternatives that fit every judgment
+explain none of them. It stays a warning, so no build fails on it. In `vocab/programs.json`, the `owns` lists of Cordon,
+Elements and Vis named live sources as planned and left others out. They now match what each feed carried on 30 Dec 2026.
+
+**0.6.47 (30 Dec 2026): the linter names the contract revision a feed states.** Its report printed "revision 2.1" for
+every feed. It now prints the revision that the feed header states and the latest one, 2.2.
+
+**0.6.46 (30 Dec 2026): Russia's outline no longer carries false borders.** `geo/countries.json` held Russia's mainland
+cut into four parts, so a map that draws the outlines showed straight lines at 32.4 E, 44.3 N and 46.3 N. The builder
+cut every outline whose bounding box met the Crimea box. It now keeps an outline whole when none of it lies inside the
+box, and a test looks for edges along those lines. Country lookups change only within about a kilometre of the outline.
+Three other repairs come with it. A feed entry whose item has no visual now opens the item's `link`, or its first
+source with an address, instead of the program's home page. The linter lists errors first, up to 20 under each
+standard, so warnings no longer hide them. An item that ended and then came back under its `subject_id` no longer
+stays in the 7-day ended list while it is open.
+
+**0.6.45 (29 Dec 2026): the guard reads published output.** `python tic.py guard --output site` checks built pages,
+feeds and data files, by file or folder, and fails with the file and line when one carries a term kept out of output.
+It holds the terms as hashes and never prints one. A path that is not there, or an empty folder, fails as not checked.
+
+**0.6.44 (29 Dec 2026): the privacy guard can allow a term in one repository.** `ALLOWED_IN_REPO` in `guard.py` lists
+a term that names the area a product covers, for that product's repository only. Every other repository still blocks it.
+
 **0.6.43 (28 Dec 2026): `tips.cite()` sends only the list of independence groups.** The "+"-joined
 `independence_group` string is gone from a cited tip. `ladder.source_group()` and the tip reader use
 `independence_groups`, so coverage counts are unchanged. Readers need kit 0.6.40 or later.
@@ -195,8 +236,8 @@ content edits, not runs. Without the option a program's log is unchanged.
 each run of three neighbouring word pieces. Six more blocked terms, held as hashes like the rest, apply to code,
 pages, documents, file names and commit messages, and not to data files, where the same words are ordinary.
 
-**0.6.41 (28 Dec 2026): `country_at` reads enclaves.** The country outlines have no holes, so a point in Lesotho,
-San Marino or Vatican City came back as the country around it. `country_at` now returns the smallest outline that
+**0.6.41 (28 Dec 2026): `country_at` reads enclaves.** The country outlines have no holes, so a point in Lesotho
+or Vatican City came back as the country around it. `country_at` now returns the smallest outline that
 holds the point. `countries_overlapping` still names both countries for a shape inside an enclave.
 Vatican City's outline is now a hand-set approximate box, because Natural Earth's rounded ring missed the city.
 

@@ -463,7 +463,9 @@ def ended_collection(root: Path, state: dict, now: datetime, days: int = ENDED_D
     it last stood, with a `history` member (not in properties, so the item stays contract-valid)."""
     since = now - timedelta(days=days)
     lines = read_days(root, (since - timedelta(days=1)).strftime("%Y-%m-%d"), now.strftime("%Y-%m-%d"))
-    open_ids = set((state.get("open") or {}).keys())
+    open_ids = set()                            # each open item's key and its own id, which differ under a subject_id
+    for k, e in (state.get("open") or {}).items():
+        open_ids |= {k, ((e.get("item") or {}).get("properties") or {}).get("id")}
     last = {}
     for x in lines:
         if x.get("change") == "ended" and (_t(x.get("ended_at")) or since) >= since and x["id"] not in open_ids:
