@@ -54,11 +54,12 @@ move a warning). Where it matters, we show how each side's media is telling the 
 
 ## How we keep score
 
-Every forecast is logged before the event, with a written rule for deciding whether it came true. Verdict scores them
-all, misses included.
+Every forecast is logged before the event, with a written rule. The rule says how to decide whether the forecast came
+true, or says that we do not score it. Verdict scores the questions in its ledger, misses included, and keeps a separate
+record for Vis's weather forecasts. Vis's low-cloud forecasts are not scored.
 
 ## What we claim
 
-Our methods are aligned with the principles of Intelligence Community Directives 203, 206 and 208. Those directives bind
-US intelligence agencies only. We are an independent, non-commercial research effort using public information, so we
-do not claim compliance.
+We take as our checklist the analytic tradecraft standards that Intelligence Community Directive 203 publishes, but the
+directive binds US intelligence agencies only, and nobody has certified or assessed our work against it. We are an
+independent, non-commercial research effort using public information.

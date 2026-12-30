@@ -128,7 +128,7 @@ class TestPlantTile(unittest.TestCase):
         self.assertEqual(got, ["Power (US demand, city lights)", "Power (US demand, US outages, city lights)", "Power"])
 
     def test_the_power_figure_is_red_only_when_it_counts_something(self):
-        tile = APP[APP.index('tile("#power", '):]
+        tile = APP[APP.index('"#power", powerLabel(m)'):]
         self.assertTrue(tile[:tile.index("\n")].endswith("powerN > 0),"), tile[:120])
         css = (ROOT / "site_src" / "style.css").read_text(encoding="utf-8")
         self.assertIn(".tile.say .n { display: block; }", css)  # a phone keeps the plant's date

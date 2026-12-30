@@ -76,6 +76,8 @@ jobs:
       # JSON.parse refuse the whole file). A failure stops the deploy, so the last good site stays up.
       - name: Lint the feed
         run: python doctrine/kit/tic.py lint site/data/feed.geojson --doctrine doctrine
+      - name: Empty results (an empty list must say whether its sources were read)
+        run: python doctrine/kit/tic.py empty site/data/feed.geojson site/index.html
       - name: Deploy site/ to Cloudflare Pages
         id: deploy
         timeout-minutes: 5

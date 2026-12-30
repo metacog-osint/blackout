@@ -80,7 +80,7 @@
     {
       "id": "vis", "name": "Vis", "status": "live", "family": "Weather", "layer": "air",
       "feed": "https://vis.theintelligence.company/data/feed.geojson", "site": "https://vis.theintelligence.company",
-      "terms": "Vis code GNU AGPL-3.0; Open-Meteo ensemble data CC BY 4.0 (free for non-commercial use), carrying NOAA NCEP GEFS (US public domain) and ECMWF open data (CC BY 4.0)",
+      "terms": "Vis code GNU AGPL-3.0; Open-Meteo ensemble data CC BY 4.0 (free for non-commercial use), carrying NOAA NCEP GEFS (US public domain) and ECMWF open data (CC BY 4.0); NOAA Aviation Weather Center METARs (US Government work)",
       "fresh_hours": 20, "stale_hours": 48, "warning_problem_prefix": "VS-WP",
       "owns": ["ensemble weather forecasts (Open-Meteo: NOAA GEFS, ECMWF IFS) at named airfields and ports in Watchfloor's zones",
                "sun and moon illumination at those points (computed)", "scoring against station METARs (NOAA Aviation Weather Center)",
@@ -167,7 +167,7 @@
               "planned: piracy reports beyond UKMTO (ICC IMB needs written permission)"]},
     {
       "id": "verdict", "name": "Verdict", "status": "live", "family": "Scoring", "layer": "all",
-      "feed": "https://metacog-osint.github.io/verdict/data/calendar.geojson", "site": "https://metacog-osint.github.io/verdict/",
+      "feed": "https://verdict.theintelligence.company/data/calendar.geojson", "site": "https://verdict.theintelligence.company/",
       "terms": "Verdict ledger (public)", "fresh_hours": 48, "stale_hours": 168,
       "owns": ["the forecast ledger and its scores", "the event calendar (dated, resolvable events)"]
     },
