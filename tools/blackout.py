@@ -926,6 +926,9 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
                 files[p.relative_to(src_dir).as_posix()] = (p.read_bytes() if p.suffix == ".png"
                                                             else p.read_text(encoding="utf-8"))
 
+    # The page's copy of the kit's functions (app.js imports emptyResult from it).
+    files["tic-doctrine.js"] = (root / "doctrine" / "kit" / "js" / "tic-doctrine.js").read_text(encoding="utf-8")
+
     if "index.html" in files:  # a dated reading in the page itself, for a reader without JavaScript
         files["index.html"] = static_reading.fill(files["index.html"], snap, feed_doc, root / "history" / "log")
 

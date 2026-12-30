@@ -9,6 +9,7 @@ Exit status 1 when any error is found, so CI fails the build.
 import argparse
 import json
 import sys
+import textwrap
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -173,13 +174,14 @@ def revision_line(stated: list[str]) -> str:
 
 
 def print_report(rep: dict) -> bool:
-    std = vocab.load("icd203")["tradecraft_standards"]
+    icd = vocab.load("icd203")
+    std = icd["tradecraft_standards"]
     ok = True
     print(f"Tradecraft linter: {rep['items']} items checked against feed contract {CONTRACT} (kit {__version__}).")
     print(f"{revision_line(rep.get('revisions') or [])}\n")
-    print("Aligned with ICD 203's tradecraft standards (the directive binds IC elements only). A structural check:")
-    print("each row says whether the fields that standard needs are present and well formed, not whether the")
-    print("analysis meets it.\n")
+    print(textwrap.fill(icd["claim"], 100))
+    print("A structural check: each row says whether the fields that standard needs are present and well formed,")
+    print("not whether the analysis meets it.\n")
     rows = [("general", "Contract fields, tags and vocabularies")] + [
         (s["id"], f"{s['n']}. {s['title']}: the fields it needs") for s in std]
     rows.append((contract.REVISION, "Fields added in revision 2.1 (notices never fail a build; a feed that states 2.2 must "

@@ -1,0 +1,30 @@
+{
+  "vocab": "empty_results",
+  "version": "1",
+  "basis": "Kit 0.6.49 (30 Dec 2026): docs/empty-results.md. It rests on the feed header's health member (docs/feed-contract-v2.md), which says for each source whether it was read.",
+  "url": "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/empty-results.md",
+  "attribute": "data-empty-state",
+  "page_opt_in": "data-empty-check",
+  "read_states": ["fresh", "late", "up"],
+  "max_age_hours": 48,
+  "max_age_basis": "Two runs of a program that checks its sources once a day, the same two-cadence rule that health.py applies to a source's data.",
+  "states": [
+    {"id": "nothing_found", "label": "Nothing found",
+     "meaning": "Every source the list depends on was read, and nothing matched.",
+     "sentence": "A check of {read} found no {what}."},
+    {"id": "partly_read", "label": "Some sources not read",
+     "meaning": "Nothing matched in the sources that were read, and at least one other source has no current data.",
+     "sentence": "A check of {read} found no {what}, but there are no current data from {not_read}. An empty list here does not mean that nothing happened."},
+    {"id": "not_read", "label": "No current data",
+     "meaning": "No source the list depends on has current data: the read failed, the data are old, or the program has stopped checking.",
+     "sentence": "There are no current data from {not_read}, so {what} could not be checked. An empty list here does not mean that nothing happened."},
+    {"id": "not_covered", "label": "Not covered",
+     "meaning": "The program reads no source for this place or topic.",
+     "sentence": "No source that this program reads covers {what}. An empty list here does not mean that nothing happened."}
+  ],
+  "source_notes": {
+    "read": "last read {time}",
+    "old_data": "last read {time}, with old data",
+    "never": "no good read on record"
+  }
+}

@@ -7,6 +7,7 @@
 // - Store the number; show the ICD 203 term with its band ("Likely (55-80%)").
 // - Likelihood and confidence are two separate chips, never one sentence.
 // - Grey means no data, never quiet.
+// - An empty list says whether its sources were read: "nothing found" and "no current data" are different answers.
 // - Actors carry roles as their sources describe them; frames are unknown or neutral, never friend or hostile.
 
 // BEGIN GENERATED VOCAB
@@ -1438,6 +1439,46 @@ export const VOCAB = {
       }
     ]
   },
+  "empty_results": {
+    "attribute": "data-empty-state",
+    "read_states": [
+      "fresh",
+      "late",
+      "up"
+    ],
+    "max_age_hours": 48,
+    "states": [
+      {
+        "id": "nothing_found",
+        "label": "Nothing found",
+        "meaning": "Every source the list depends on was read, and nothing matched.",
+        "sentence": "A check of {read} found no {what}."
+      },
+      {
+        "id": "partly_read",
+        "label": "Some sources not read",
+        "meaning": "Nothing matched in the sources that were read, and at least one other source has no current data.",
+        "sentence": "A check of {read} found no {what}, but there are no current data from {not_read}. An empty list here does not mean that nothing happened."
+      },
+      {
+        "id": "not_read",
+        "label": "No current data",
+        "meaning": "No source the list depends on has current data: the read failed, the data are old, or the program has stopped checking.",
+        "sentence": "There are no current data from {not_read}, so {what} could not be checked. An empty list here does not mean that nothing happened."
+      },
+      {
+        "id": "not_covered",
+        "label": "Not covered",
+        "meaning": "The program reads no source for this place or topic.",
+        "sentence": "No source that this program reads covers {what}. An empty list here does not mean that nothing happened."
+      }
+    ],
+    "source_notes": {
+      "read": "last read {time}",
+      "old_data": "last read {time}, with old data",
+      "never": "no good read on record"
+    }
+  },
   "zones": {
     "01_Ukraine_Conflict": {
       "name": "Ukraine Conflict",
@@ -2068,6 +2109,73 @@ export function indicatorStyle(state) {
     absent: { label: "Absent", fill: "outline" },
     no_data: { label: "No data", fill: "hatched", grey: true },
   }[state] || { label: "No data", fill: "hatched", grey: true };
+}
+
+// ---------- Empty results: "nothing found" kept apart from "could not see" (python/tic_doctrine/empty.py) ----------
+// The same rule and the same words as the Python module (docs/empty-results.md, kit 0.6.49).
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const HTML_CHARS = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;" };
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => HTML_CHARS[c]);
+const fill = (template, values) => template.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+const joined = (parts) => [parts.slice(0, -1).join(", "), parts[parts.length - 1]].filter(Boolean).join(" and ");
+
+function goodTime(v) {
+  const d = utcDate(v);
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
+function utcWords(iso, markup) {
+  const d = goodTime(iso);
+  const text = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${d.toISOString().slice(11, 16)} UTC`;
+  return markup ? `<time datetime="${iso}" data-tic="datetime" data-tic-year>${text}</time>` : text;
+}
+
+function emptySources(lanes, names, health, markup) {
+  const notes = VOCAB.empty_results.source_notes;
+  const groups = new Map();
+  for (const lane of lanes) {
+    const e = (health && health[lane]) || {};
+    let note = notes.never, said = notes.never;
+    if (goodTime(e.last_ok)) {
+      const kind = notes[e.state === "stale" && e.last_ok === e.checked_at ? "old_data" : "read"];
+      note = fill(kind, { time: utcWords(e.last_ok, false) });
+      said = fill(kind, { time: utcWords(e.last_ok, markup) });
+    }
+    if (!groups.has(note)) groups.set(note, { said, names: [] });
+    groups.get(note).names.push(markup ? escapeHtml(names[lane]) : names[lane]);
+  }
+  return joined([...groups.values()].map((g) => `${joined(g.names)} (${g.said})`));
+}
+
+/**
+ * What an empty list means, from the feed header's `health`: {state, label, sentence, html, looked_for, read, not_read}.
+ * `lanes` is {lane: the name a reader knows} or a list of lane ids, empty when the program reads no source for the
+ * place or topic. `what` follows "found no", such as "ground stops". `now` is a Date, milliseconds or ISO 8601 UTC text.
+ * `html` holds <time> elements that the page's tic-time.js shows in the viewer's own zone (TicTime.renderAll).
+ */
+export function emptyResult(health, lanes, what, now = Date.now(), maxAgeHours = VOCAB.empty_results.max_age_hours) {
+  const v = VOCAB.empty_results;
+  const lookedFor = typeof what === "string" ? what.trim() : "";
+  if (!lookedFor) throw new RangeError("say what was looked for, such as 'ground stops'");
+  const at = typeof now === "string" ? goodTime(now) : new Date(now);
+  if (!at || Number.isNaN(at.getTime())) throw new RangeError(`now=${now} is not a time`);
+  const list = typeof lanes === "string" ? [lanes] : Array.isArray(lanes) ? lanes : Object.keys(lanes || {});
+  const names = {}, read = {}, notRead = {};
+  for (const lane of list) {
+    names[lane] = String((!Array.isArray(lanes) && typeof lanes === "object" && lanes[lane]) || lane);
+    const e = (health && health[lane]) || {};
+    const ok = goodTime(e.last_ok), checked = goodTime(e.checked_at);
+    const good = v.read_states.includes(e.state) && ok && checked && at - checked <= maxAgeHours * 3600000;
+    (good ? read : notRead)[lane] = ok ? e.last_ok : null;
+  }
+  const inRead = Object.keys(read), out = Object.keys(notRead);
+  const state = !list.length ? "not_covered" : !out.length ? "nothing_found" : inRead.length ? "partly_read" : "not_read";
+  const s = v.states.find((x) => x.id === state);
+  const say = (markup) => fill(s.sentence, { what: markup ? escapeHtml(lookedFor) : lookedFor,
+    read: emptySources(inRead, names, health, markup), not_read: emptySources(out, names, health, markup) });
+  return { state, label: s.label, sentence: say(false), html: `<p class="empty" ${v.attribute}="${state}">${say(true)}</p>`,
+    looked_for: lookedFor, read, not_read: notRead };
 }
 
 // ---------- Tips: one program reading another's findings (python/tic_doctrine/tips.py) ----------

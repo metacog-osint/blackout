@@ -1,7 +1,7 @@
 {
   "vocab": "icd203",
   "version": "1.0",
-  "claim": "Aligned with ICD 203, 206 and 208 principles. The directives bind Intelligence Community elements only; this suite is not one, so it never claims compliance.",
+  "claim": "The suite takes as its checklist the analytic tradecraft standards that ICD 203 publishes, but the directive binds Intelligence Community elements only, and nobody has certified or assessed the suite against it.",
   "source": "https://archive.dni.gov/files/documents/ICD/ICD-203.pdf",
   "verified": "Checked 30 Oct 2026: the operative text is the 2 Jan 2015 directive. The 12 Jun 2023 technical amendment adds annual analyst training only; the likelihood table and the standards are unchanged.",
   "analytic_standards": [
@@ -58,7 +58,7 @@
       "n": 8,
       "id": "accuracy",
       "title": "Makes accurate judgments and assessments",
-      "checks": "forecasts carry a resolution rule and valid_until so Verdict can score them"
+      "checks": "forecasts carry a resolution rule and valid_until"
     },
     {
       "n": 9,

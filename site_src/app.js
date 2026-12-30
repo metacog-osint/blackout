@@ -5,6 +5,8 @@
 // never called judgments, and provider and Cloudflare items are labelled as their own reports; times go through
 // tic-time.js. The map (MapLibre, map.js) loads only when the Overview is first shown.
 
+import { emptyResult } from "./tic-doctrine.js";  // the kit's copy, which the build puts beside this file
+
 const T = window.TicTime;
 const $ = (id) => document.getElementById(id);
 
@@ -94,6 +96,36 @@ const bursts = () => S.feats.map((f) => f.properties).filter((p) => p.id.startsW
 function feat(prefix, exact) {
   const f = S.feats.find((x) => (exact ? x.properties.id === prefix : x.properties.id.startsWith(prefix)));
   return f ? f.properties : null;
+}
+
+// The names of the sources behind the Overview's figures, by their key in the feed header's `health` (feed.py's LANES).
+const SOURCE = { "ioda-gatech": "IODA", "ooni-api": "OONI", "cloudflare-radar": "Cloudflare Radar",
+  "cloudflare-radar-bgp": "Cloudflare Radar's routing data", "iaea-ukraine-updates": "the IAEA's updates",
+  "eia-930": "EIA-930 (US demand)", "odin-ornl": "ODIN (US outages)", "nasa-black-marble": "NASA Black Marble (city lights)",
+  "faa-atcscc": "the FAA's advisories", "bluesky-search": "Bluesky", "gdelt-gkg": "GDELT" };
+const STATUS_SOURCE = { "aws-health": "AWS", "gcp-status": "Google Cloud", "gworkspace-status": "Google Workspace",
+  "azure-status": "Azure", "m365-status": "Microsoft 365", "apple-status": "Apple", "cloudflare-status": "Cloudflare",
+  "akamai-status": "Akamai", "zoom-status": "Zoom", "slack-status": "Slack", "starlink-statuspage": "Starlink",
+  "github-status": "GitHub", "viasat-mss-status": "Viasat" };
+const sources = (...lanes) => Object.fromEntries(lanes.map((k) => [k, SOURCE[k]]));
+
+// What a zero means, by the kit's rule for empty results: nothing found, some sources not read, or no current data.
+// The state comes from the health record, so a page whose build has stopped says so after 48 hours.
+function emptyState(lanes, what, now = Date.now()) {
+  return emptyResult(S.feed && S.feed.health, lanes, what, now);
+}
+// The Overview's zeros in two groups: `found` were read whole and held nothing; `unread` each need their own sentence.
+function sortZeros(tiles, now) {
+  const all = tiles.map((t) => ({ t, r: emptyState(t.lanes, t.what, now) }));
+  return { found: all.filter((x) => x.r.state === "nothing_found"), unread: all.filter((x) => x.r.state !== "nothing_found") };
+}
+// The kit's sentence as nodes, led by a link to the figure it explains. The kit escapes the names and builds the
+// <time> elements from parsed dates; tic-time.js then shows them in the reader's own zone.
+function emptySentence({ t, r }) {
+  const p = new DOMParser().parseFromString(r.html, "text/html").body.firstElementChild;
+  p.className = "";
+  p.prepend(h("strong", {}, h("a", { href: t.href }, t.k), ": "));
+  return document.adoptNode(p);
 }
 
 // Which source reads failed whole in this run, so an empty list is never worded as "nothing found". A problem that names
@@ -857,11 +889,15 @@ function outageCount(m) {
   return { total, text };
 }
 
-function setCount(id, n, hot) {
+// A tab's figure is 0 only when every source behind it was read. Otherwise it is a dash that says so.
+function setCount(id, n, hot, lanes) {
   const el = $(id);
-  el.textContent = String(n);
+  const r = n ? null : emptyState(lanes, "items for this tab");
+  const blind = r && r.state !== "nothing_found";
+  el.textContent = blind ? "\u2013" : String(n);
   el.className = "count" + (hot ? " hot" : "");
-  el.setAttribute("aria-label", `${n} item${n === 1 ? "" : "s"}`);
+  el.setAttribute("aria-label", blind ? r.label : `${n} item${n === 1 ? "" : "s"}`);
+  el.title = blind ? r.sentence : "";
 }
 
 const faaHot = (e) => e.kind !== "equipment" || (e.cluster || []).length >= 2;
@@ -874,46 +910,46 @@ function renderTiles(m) {
   const powerN = laneFeats("power").filter((x) => x.p.tier !== "routine" && x.key !== "znpp").length;
   const plant = plantState(S.snap);
   const routingN = laneFeats("routing").length;
-  const tile = (href, k, v, note, hot, say) => ({ href, k, v, note, hot, say });
+  // `lanes` and `what` say which sources a figure rests on and what they were checked for, in case it is zero.
+  const tile = (lanes, what, href, k, v, note, hot, say) => ({ lanes, what, href, k, v, note, hot, say });
+  const ioda = sources("ioda-gatech");
   const all = [
-    tile("#outages", "Country outages (IODA)", outs, m.unread.ioda ? "not read" : outs ? `${ind1} met the outage rule, ${plural(outs - ind1, "single-signal dip")}` : "none met a rule", ind1 > 0),
-    tile(judged ? "#" + firstJudgmentKey() : "#method", "Judgments", judged, m.unread.ioda && !judged ? "not read" : "cable-corridor outages", judged > 0),
-    tile("#censorship", "Censorship (OONI)", m.ooni.length, m.unread.ooni ? "not read" : "countries at or above 15%"),
-    tile("#radar", "Cloudflare Radar", m.annotations.length + m.anomalies.length, m.unread.radar ? "not read" : `${m.annotations.length} outages, ${m.anomalies.length} anomalies`),
-    tile("#power/znpp", "Zaporizhzhya nuclear plant", plant && PLANT_SHORT[plant.state] ? PLANT_SHORT[plant.state] : 0,
+    tile(ioda, "country outages", "#outages", "Country outages (IODA)", outs, m.unread.ioda ? "not read" : outs ? `${ind1} met the outage rule, ${plural(outs - ind1, "single-signal dip")}` : "none met a rule", ind1 > 0),
+    tile(ioda, "outages that lead to a judgment", judged ? "#" + firstJudgmentKey() : "#method", "Judgments", judged, m.unread.ioda && !judged ? "not read" : "cable-corridor outages", judged > 0),
+    tile(sources("ooni-api"), "countries at or above the 15% line", "#censorship", "Censorship (OONI)", m.ooni.length, m.unread.ooni ? "not read" : "countries at or above 15%"),
+    tile(sources("cloudflare-radar"), "outages or verified traffic anomalies", "#radar", "Cloudflare Radar", m.annotations.length + m.anomalies.length, m.unread.radar ? "not read" : `${m.annotations.length} outages, ${m.anomalies.length} anomalies`),
+    tile(sources("iaea-ukraine-updates"), "statement of the plant's off-site power", "#power/znpp", "Zaporizhzhya nuclear plant", plant && PLANT_SHORT[plant.state] ? PLANT_SHORT[plant.state] : 0,
       plant ? plantNote(plant) : "not read", Boolean(plant && plant.state === "none" && plant.current), true),
-    tile("#power", powerLabel(m), powerN, powerNote(m), powerN > 0),
-    tile("#routing", "Routing (BGP)", routingN, m.bgp ? `${fmt(m.bgp.counts.hijacks)} hijacks, ${fmt(m.bgp.counts.leaks)} leaks in 72 h; widely seen listed` : "not read", false),
-    tile("#cables", "Cable corridor alerts", m.alerts.length, m.unread.ioda ? "not read" : `of ${m.corridors.length} corridors watched`, m.alerts.length > 0),
-    tile("#providers", "Provider incidents", m.incidents.length, m.quietIncidents.length
+    tile(sources("eia-930", "odin-ornl", "nasa-black-marble"), "power losses that meet a rule", "#power", powerLabel(m), powerN, powerNote(m), powerN > 0),
+    tile(sources("cloudflare-radar-bgp"), "widely seen hijacks or leaks", "#routing", "Routing (BGP)", routingN, m.bgp ? `${fmt(m.bgp.counts.hijacks)} hijacks, ${fmt(m.bgp.counts.leaks)} leaks in 72 h; widely seen listed` : "not read", false),
+    tile(ioda, "cable corridor alerts", "#cables", "Cable corridor alerts", m.alerts.length, m.unread.ioda ? "not read" : `of ${m.corridors.length} corridors watched`, m.alerts.length > 0),
+    tile(STATUS_SOURCE, "current provider incidents", "#providers", "Provider incidents", m.incidents.length, m.quietIncidents.length
       ? `open on their own status pages; ${m.quietIncidents.length} more with no update in ${QUIET_DAYS}+ days`
       : "open on their own status pages"),
-    tile("#providers", "Provider networks dropping", drops, m.unread.iodaNetworks ? "not read" : `of ${m.watchlist.length} watched on IODA`, drops > 0),
-    tile("#providers/faa", "FAA ground stops", m.faaStops.filter(faaHot).length, m.faa ? "US flights stopped: every airport, an airline or a system outage (24 h)" : "not read",
+    tile(ioda, "drops on the watched provider networks", "#providers", "Provider networks dropping", drops, m.unread.iodaNetworks ? "not read" : `of ${m.watchlist.length} watched on IODA`, drops > 0),
+    tile(sources("faa-atcscc"), "nationwide or airline ground stops", "#providers/faa", "FAA ground stops", m.faaStops.filter(faaHot).length, m.faa ? "US flights stopped: every airport, an airline or a system outage (24 h)" : "not read",
       m.faaStops.some((e) => faaHot(e) && e.in_effect)),
-    tile("#providers/public", "Reported outages", m.publicSurges.length, m.bluesky || m.gdelt ? "US services the public or the press report down (Bluesky, news)" : "not read",
+    tile(sources("bluesky-search", "gdelt-gkg"), "surges in outage reports", "#providers/public", "Reported outages", m.publicSurges.length, m.bluesky || m.gdelt ? "US services the public or the press report down (Bluesky, news)" : "not read",
       m.publicSurges.some((x) => x.b && x.g))];
-  // A tile with something in it stays a tile; the zeros fold into one "Quiet now" line. A lane that wasn't read is
-  // never called quiet: it is named after that, as not read.
+  // A tile with something in it stays a tile; the zeros fold into one "Nothing found" line. A zero whose
+  // sources were not all read is never in that line: it gets the kit's sentence, which names them and their last read.
   const says = (t) => typeof t.v === "string" || t.v > 0;
   const busy = all.filter(says);
   const rest = all.filter((t) => !says(t));
-  const quiet = rest.filter((t) => t.note !== "not read");
-  const notRead = rest.filter((t) => t.note === "not read");
+  const { found, unread } = sortZeros(rest);
   const links = (list) => joinNodes(list.map((t) => h("a", { href: t.href }, t.k)), ", ");
   $("tiles").replaceChildren(...busy.map((t) => h("a", { class: "tile" + (t.hot ? " hot" : "") + (t.say ? " say" : ""), href: t.href },
     h("span", { class: "k" }, t.k), h("span", { class: "v" }, String(t.v)), t.note ? h("span", { class: "n" }, t.note) : null)));
   $("tiles").hidden = !busy.length;
   const q = $("quiet");
-  q.replaceChildren();
-  if (quiet.length) q.append(h("strong", {}, "Quiet now: "), ...links(quiet), ". Nothing at these in this run. ");
-  if (notRead.length) q.append(h("strong", {}, "Not read: "), ...links(notRead), ". Blackout could not check these in this run.");
+  q.replaceChildren(...(found.length ? [h("p", { "data-empty-state": "nothing_found" }, h("strong", {}, "Nothing found: "),
+    ...links(found.map((x) => x.t)), ". Every source for these was read.")] : []), ...unread.map(emptySentence));
   q.hidden = !rest.length;
   renderReading(m, judged);
 }
 
 // Today's reading (tic-shell): counts from this run only, in the lanes' own terms. An outage is a measured drop; this
-// line never says why it happened. A lane with nothing in it, or not read, is left out here; "Quiet now" names those.
+// line never says why it happened. A lane with nothing in it, or not read, is left out here; the line under the tiles names those.
 // The IODA part says how many drops met the outage rule (BO-IND-1) first, then names the rest as
 // single-signal dips; a drop is never called a shutdown and carries no likelihood. Returns strings and {b} (bold) pieces.
 function outageReading(total, ind1) {
@@ -1782,13 +1818,15 @@ function render() {
   renderMethod();
   const counted = outageCount(m);
   $("outage-count").textContent = counted.text;
-  setCount("count-outages", counted.total, m.outages.some((o) => o.indicator_id === "BO-IND-1"));
-  setCount("count-censorship", m.ooni.length, false);
-  setCount("count-power", laneFeats("power").filter((x) => x.p.tier !== "routine").length, false);
-  setCount("count-routing", laneFeats("routing").length, false);
-  setCount("count-cables", m.alerts.length + m.tips.length, m.alerts.length > 0);
+  setCount("count-outages", counted.total, m.outages.some((o) => o.indicator_id === "BO-IND-1"), sources("ioda-gatech", "cloudflare-radar"));
+  setCount("count-censorship", m.ooni.length, false, sources("ooni-api"));
+  setCount("count-power", laneFeats("power").filter((x) => x.p.tier !== "routine").length, false,
+    sources("eia-930", "odin-ornl", "nasa-black-marble", "iaea-ukraine-updates"));
+  setCount("count-routing", laneFeats("routing").length, false, sources("cloudflare-radar-bgp"));
+  setCount("count-cables", m.alerts.length + m.tips.length, m.alerts.length > 0, sources("ioda-gatech"));
   setCount("count-providers", m.incidents.length + m.watch.filter((w) => w.indicator_id === "BO-IND-6").length + (m.concurrency ? 1 : 0) + m.faaStops.filter(faaHot).length
-    + m.publicSurges.length, m.faaStops.some((e) => faaHot(e) && e.in_effect) || m.publicSurges.some((x) => x.b && x.g));
+    + m.publicSurges.length, m.faaStops.some((e) => faaHot(e) && e.in_effect) || m.publicSurges.some((x) => x.b && x.g),
+    { ...STATUS_SOURCE, ...sources("ioda-gatech", "faa-atcscc", "bluesky-search", "gdelt-gkg") });
   if (T) T.renderAll(document);
 }
 

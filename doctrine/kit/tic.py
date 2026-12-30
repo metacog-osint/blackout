@@ -12,6 +12,7 @@
     python tic.py feeds --check site/feeds
     python tic.py guard --base <sha>  (fail if the commits since <sha> add a local path or private file name)
     python tic.py guard --output <path>...  (fail if built pages, feeds or data files carry a term kept out of output)
+    python tic.py empty <files or folders>  (fail if an empty list does not say whether its sources were read)
     python tic.py kitcheck          (in a vendored copy: fail if doctrine/kit was edited by hand)
 """
 
@@ -64,6 +65,8 @@ def main() -> int:
         from tic_doctrine.feeds import main as run
     elif cmd == "guard":
         from tic_doctrine.guard import main as run
+    elif cmd == "empty":
+        from tic_doctrine.empty import main as run
     elif cmd == "kitcheck":
         return kitcheck()
     elif cmd == "likelihood":
