@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "doctrine" / "kit" / "python"))
 
-from blackout import acknowledged, archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, ioda_region, itu, netblocks, noisefloor_context, odin, ooni, quarters, radar, satcom, space_weather, status_feeds, stop, trends  # noqa: E402
+from blackout import acknowledged, archive, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eaglei, eia, faa, feed, gdelt, geo_fleet, iaea, ioda, ioda_region, itu, netblocks, noisefloor_context, odin, ooni, quarters, radar, satcom, static_reading, space_weather, status_feeds, stop, trends  # noqa: E402
 from tic_doctrine import contract, history, registers, tips as doctrine_tips  # noqa: E402
 from tic_doctrine import feeds as tic_feeds  # noqa: E402
 
@@ -925,6 +925,9 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
             if p.is_file():
                 files[p.relative_to(src_dir).as_posix()] = (p.read_bytes() if p.suffix == ".png"
                                                             else p.read_text(encoding="utf-8"))
+
+    if "index.html" in files:  # a dated reading in the page itself, for a reader without JavaScript
+        files["index.html"] = static_reading.fill(files["index.html"], snap, feed_doc, root / "history" / "log")
 
     out_dir = root / "site"
     out_dir.mkdir(parents=True, exist_ok=True)

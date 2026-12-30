@@ -47,7 +47,10 @@ function h(tag, attrs = {}, ...kids) {
   return e;
 }
 const timeEl = (iso, kind = "datetime") => (iso ? h("time", { datetime: iso, "data-tic": kind }, iso) : h("span", { text: "not given" }));
-const badge = (text, kind = "") => h("span", { class: "badge" + (kind ? " b-" + kind : "") }, text);
+// A rule badge (BO-IND-1 and the like) carries the rule's own words as hover text, from method.json.
+const ruleText = (text) => { const id = /^BO-IND-\d+/.exec(text); return id ? methodText("indicators", id[0]) : ""; };
+const badge = (text, kind = "", title = null) => h("span", { class: "badge" + (kind ? " b-" + kind : ""),
+  title: title || (kind === "doc" && ruleText(String(text))) || null }, text);
 const ext = (url, text) => (/^https:\/\//.test(url || "") ? h("a", { href: url, rel: "noopener" }, text) : null);
 const pctDrop = (v) => (v == null ? "not measured" : v > 0 ? "-" + v + "%" : "no drop");
 const pct1 = (r) => (r * 100).toFixed(1) + "%";
@@ -195,11 +198,23 @@ function doctrine(p) {
   add("Data as of", timeEl(p.data_as_of));
   return h("details", { class: "doctrine" }, h("summary", {}, head), dl);
 }
+// How far an item is checked, from its kind and its source's lane, which the id gives (the Method tab explains them).
+const OFFICIAL = /^blackout:(faa:|znpp-power)/;
+const UNCONFIRMED = /^blackout:public:/;
 function kindBadge(p, who) {
   if (!p) return null;
-  if (p.kind === "assessment") return badge("Judgment", "warn");
-  if (REPORTED.test(p.id)) return badge(`Reported by ${who}`, "rep");
-  return badge("Measurement", "meas");
+  if (p.kind === "assessment") return badge("Judgment", "warn", "Blackout's judgment, with a likelihood and a confidence");
+  if (UNCONFIRMED.test(p.id)) return badge(`Unconfirmed: reported by ${who}`, "rep", "Counts of public posts or headlines, not confirmed by the company");
+  if (OFFICIAL.test(p.id)) return badge(`Official record (${String(who).replace(/^the /, "")})`, "rep", "The agency's own notice, which Blackout does not assess");
+  if (REPORTED.test(p.id)) return badge(`Reported by ${who}`, "rep", "The source's own report, not checked here");
+  return badge("Measured", "meas", "Blackout's own reading of a source's data, with no probability");
+}
+// A tip from another of the company's sites keeps that site's own label.
+function tipBadge(t) {
+  const from = String(t.program || "another site").replace(/^./, (c) => c.toUpperCase());
+  if (t.status_class === "claimed") return badge(`Unverified claim (via ${from})`, "rep", "The claimant's word only");
+  if (t.kind === "assessment") return badge(`${from}'s judgment`, "warn");
+  return t.kind === "observation" ? badge(`Reported by ${from}`, "rep") : null;
 }
 
 // ---------------------------------------------------------------- rows (one builder per kind; the map panel reuses them)
@@ -334,11 +349,11 @@ function outageRow(o) {
   const related = (o.related_tips || []).map((t) => `${(t.program || "suite").toUpperCase()}: ${t.title || t.item_id}`).join("; ");
   return row({ keys: [o.country, o.id], tab: "outages", cls: judged ? "warn" : "", label: judged ? "Likely shutdown (IODA and OONI)" : blocking ? "Outage, with OONI blocking rising in its hours" : single ? "Single-signal dip measured by IODA" : "Outage measured by IODA",
     title: `${o.country_name} (${o.country})`,
-    badges: [kindBadge(p), badge("-" + o.drop_pct + "%", single ? "" : "danger"), badge(o.indicator_id + (single ? ", single-source dip" : ""), "doc"),
+    badges: [kindBadge(p), badge("-" + o.drop_pct + "%", single ? "" : "danger"), badge(o.indicator_id + (single ? ", single-signal dip" : ""), "doc"),
       o.corroborated ? badge("BGP and probing agree", "tip") : null],
     lines: [
       h("p", { class: "line" }, o.asn ? [h("code", {}, o.asn), ` ${o.asn_name || ""}: `] : null, o.summary),
-      muted("From ", timeEl(o.start_time), ` for ${durText(o.duration_minutes)}${o.current ? ", signals at the peak:" : ""} · BGP ${pctDrop(o.bgp_drop_pct)} · probing ${pctDrop(o.probing_drop_pct)} · darknet ${pctDrop(o.darknet_drop_pct)}`,
+      muted("From ", timeEl(o.start_time), ` for ${durText(o.duration_minutes)} · ${o.current ? "at the peak, " : ""}BGP ${pctDrop(o.bgp_drop_pct)} · probing ${pctDrop(o.probing_drop_pct)} · darknet ${pctDrop(o.darknet_drop_pct)}`,
         o.baseline_zscore != null ? ` · z ${o.baseline_zscore} against the 7 days before` : "",
         o.ioda_score != null ? ` · IODA score ${Math.round(o.ioda_score)} (a magnitude, not a percentage)` : ""),
       related ? muted("Context (does not change the assessment): " + related) : null,
@@ -436,7 +451,7 @@ function corridorCard(c, alert) {
 function tipRow(t) {
   return row({ keys: [t.item_id, t.program, ...(t.countries || [])], tab: "cables",
     title: `${(t.program || "suite").replace(/^./, (m) => m.toUpperCase())}: ${t.title}`,
-    badges: [badge(t.interest_id || "BO-INT", "tip"), badge(t.indicator_id || "BO-IND-5", "doc")],
+    badges: [tipBadge(t), badge(t.interest_id || "BO-INT", "tip"), badge(t.indicator_id || "BO-IND-5", "doc")],
     lines: [muted(joinNodes([`Countries: ${(t.countries || []).join(", ") || "none given"}`, `tier ${t.tier || "not given"}`,
       t.lat != null && t.lon != null ? `at ${t.lat}, ${t.lon}` : "no location, so it cannot meet BO-IND-5",
       t.published_at ? ["published ", timeEl(t.published_at)] : null, ext(t.link, "source item")]))],
@@ -833,6 +848,15 @@ function outageSplit(outages, tel) {
   return { shown, folded, count: shown.length + (folded.length ? 1 : 0) };
 }
 
+// What the Outages tab's figure is made of. It counts more than the tile, which has IODA's country outages alone.
+function outageCount(m) {
+  const n = { ioda: outageSplit(m.outages, telescope()).count, radar: m.annotations.length, odd: m.anomalies.length, nets: m.accessDrops.length };
+  const total = n.ioda + n.radar + n.odd + n.nets;
+  const text = total ? `This tab lists ${plural(total, "item")}: ${plural(n.ioda, "country outage or dip", "country outages or dips")} from IODA, ` +
+    `${plural(n.radar, "outage")} and ${plural(n.odd, "traffic anomaly", "traffic anomalies")} from Cloudflare Radar, and ${plural(n.nets, "drop")} on national access networks.` : "";
+  return { total, text };
+}
+
 function setCount(id, n, hot) {
   const el = $(id);
   el.textContent = String(n);
@@ -852,7 +876,7 @@ function renderTiles(m) {
   const routingN = laneFeats("routing").length;
   const tile = (href, k, v, note, hot, say) => ({ href, k, v, note, hot, say });
   const all = [
-    tile("#outages", "Outages (IODA)", outs, m.unread.ioda ? "not read" : outs ? `${ind1} at BO-IND-1, ${outs - ind1} single-source` : "none at an indicator", ind1 > 0),
+    tile("#outages", "Country outages (IODA)", outs, m.unread.ioda ? "not read" : outs ? `${ind1} met the outage rule, ${plural(outs - ind1, "single-signal dip")}` : "none met a rule", ind1 > 0),
     tile(judged ? "#" + firstJudgmentKey() : "#method", "Judgments", judged, m.unread.ioda && !judged ? "not read" : "cable-corridor outages", judged > 0),
     tile("#censorship", "Censorship (OONI)", m.ooni.length, m.unread.ooni ? "not read" : "countries at or above 15%"),
     tile("#radar", "Cloudflare Radar", m.annotations.length + m.anomalies.length, m.unread.radar ? "not read" : `${m.annotations.length} outages, ${m.anomalies.length} anomalies`),
@@ -890,15 +914,15 @@ function renderTiles(m) {
 
 // Today's reading (tic-shell): counts from this run only, in the lanes' own terms. An outage is a measured drop; this
 // line never says why it happened. A lane with nothing in it, or not read, is left out here; "Quiet now" names those.
-// The IODA part says how many drops met BO-IND-1 (BGP or active probing down) first, then names the rest as
-// single-source dips; a drop is never called a shutdown and carries no likelihood. Returns strings and {b} (bold) pieces.
+// The IODA part says how many drops met the outage rule (BO-IND-1) first, then names the rest as
+// single-signal dips; a drop is never called a shutdown and carries no likelihood. Returns strings and {b} (bold) pieces.
 function outageReading(total, ind1) {
   if (!total) return null;
   const rest = total - ind1;
-  const dips = (v) => [{ b: fmt(v) }, ` single-source ${v === 1 ? "dip" : "dips"}`];
-  if (!ind1) return ["No outage met Blackout’s outage standard (BO-IND-1); ", ...dips(rest), " measured by IODA"];
-  const head = [{ b: fmt(ind1) }, ` ${ind1 === 1 ? "outage" : "outages"} at BO-IND-1`];
-  return rest ? [...head, " and ", ...dips(rest), ", measured by IODA"] : [...head, ", measured by IODA"];
+  const dips = (v) => [{ b: fmt(v) }, ` single-signal ${v === 1 ? "dip" : "dips"}`];
+  if (!ind1) return ["No outage met Blackout’s outage rule; ", ...dips(rest), " measured by IODA"];
+  const head = [{ b: fmt(ind1) }, ` ${ind1 === 1 ? "outage" : "outages"} met the outage rule`];
+  return rest ? [...head, ", and ", ...dips(rest), " did not, measured by IODA"] : [...head, ", measured by IODA"];
 }
 
 // The sentence that follows the reading when a source it draws on was not read: a count left out is unknown, not zero.
@@ -975,7 +999,7 @@ function renderNow(m) {
   if (tel) add("#outages", "IODA darknet", tel.title, "one change at the telescope, not lost connectivity (BO-IND-4)");
   const folded = new Set(tel ? tel.countries || [] : []);
   const shown = outs.filter((o) => !(o.single_signal === "merit-nt" && folded.has(o.country)));
-  shown.slice(0, 3).forEach((o) => add(`#${o.country}`, "Outage", `${o.country_name}: ${SIGNAL_WORDS[o.single_signal] ? SIGNAL_WORDS[o.single_signal] + " " : ""}-${o.drop_pct}% in IODA`, o.indicator_id === "BO-IND-4" ? "one signal only, BGP held (BO-IND-4)" : "BO-IND-1"));
+  shown.slice(0, 3).forEach((o) => add(`#${o.country}`, "Outage", `${o.country_name}: ${SIGNAL_WORDS[o.single_signal] ? SIGNAL_WORDS[o.single_signal] + " " : ""}-${o.drop_pct}% in IODA`, o.indicator_id === "BO-IND-4" ? "one signal only, BGP held (BO-IND-4)" : "met the outage rule (BO-IND-1)"));
   if (shown.length > 3) add("#outages", "Outages", `and ${shown.length - 3} more countries`, null);
   m.annotations.slice(0, 2).forEach((a) => add("#radar", "Cloudflare Radar", `${radarWhere(a)}: ${human(a.cause) || "cause not stated"}`, "as Cloudflare reports it"));
   for (const e of m.faaStops.filter(faaHot)) add(`#providers/faa-${slug(e.id)}`, "US flights", `FAA: ${faaTitle(e)}`, `${faaState(e)}; as the FAA reports it`);
@@ -1752,7 +1776,9 @@ function render() {
   renderProviders(m);
   renderSatcom();
   renderMethod();
-  setCount("count-outages", outageSplit(m.outages, telescope()).count + m.annotations.length + m.anomalies.length + m.accessDrops.length, m.outages.some((o) => o.indicator_id === "BO-IND-1"));
+  const counted = outageCount(m);
+  $("outage-count").textContent = counted.text;
+  setCount("count-outages", counted.total, m.outages.some((o) => o.indicator_id === "BO-IND-1"));
   setCount("count-censorship", m.ooni.length, false);
   setCount("count-power", laneFeats("power").filter((x) => x.p.tier !== "routine").length, false);
   setCount("count-routing", laneFeats("routing").length, false);

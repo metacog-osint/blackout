@@ -1,14 +1,24 @@
 # Blackout
 
-**Blackout** (`blackout.theintelligence.company`) is The Intelligence Company's monitor of where the lights go out
-and the internet goes dark: internet outages and shutdowns, censorship, routing integrity, submarine cable corridors,
-cloud and satellite providers, and the power grid. It publishes a `tic-feed/2` feed (program `blackout`, prefix
-`BO`) and a page with Overview, Outages, Censorship, Power, Routing, Cables, Providers and Method tabs.
+Blackout measures internet and power outages around the world, and says what each reading does and does not show. It
+reads public sources about every four hours and publishes a map, a dated reading and an open feed.
 
-Nearly everything it publishes is a measurement or a source's own report (`kind: observation`). It makes one kind
-of judgment, a cable-corridor outage (drops that coincide along a corridor). A country outage supports a shutdown when
-OONI blocking rose in that country in the outage's own hours, as a measurement with no probability until Verdict has
-scored the rule (16 Nov 2026).
+[![Blackout, a monitor of internet outages, shutdowns and power](site_src/og-card.png)](https://blackout.theintelligence.company/)
+
+**Live site:** https://blackout.theintelligence.company/
+
+**How it is checked**
+- The [tests](tests) replay recorded answers from the sources. They run on every pull request and before each deploy.
+- `python tools/blackout.py check` holds every item in the feed to the feed contract before it is published.
+- Two studies test the method against past data: how often outages coincide with
+  [space weather](docs/space-weather-base-rate.md) by chance, and a [replay of the satellite traffic
+  rule](docs/satcom-replay-2026-11.md).
+- The [method](doctrine/method.md) gives every rule and its threshold.
+
+Nearly every item is a measurement or a source's own report, with no probability. Blackout makes one kind of judgment, a
+cable-corridor outage, when drops coincide along a submarine cable corridor. A country outage supports a shutdown only
+when OONI's measurements show that blocking rose in that country in the outage's own hours. The feed is `tic-feed/2`,
+program `blackout`, prefix `BO`.
 
 ## Sources
 
@@ -50,8 +60,17 @@ scored the rule (16 Nov 2026).
     customers out for an hour or more. That base rate goes beside each ODIN state. Verdict uses the same history to
     settle Blackout's US outage forecasts once figshare publishes the year.
 
+**Flights and public reports**
+14. **FAA ground stops**: US flights held nationwide, for a whole airline, or for an equipment or communications fault,
+    from the FAA command center's own advisories. Public domain.
+15. **Bluesky**: counts of public posts that say a watched US service is down. Blackout keeps no post, text or name.
+16. **GDELT**: counts of news headlines that report a watched US service down, with the outlets and links. Free use with
+    credit to GDELT.
+17. **NetBlocks**: its public posts, parsed for country, cause and level, with a link to each. All rights reserved by
+    NetBlocks, so the full text is never republished.
+
 **Daily series for trends**
-14. **`data/trends.json`**: each run reads the last 60 days again from IODA and Cloudflare Radar and counts, per
+18. **`data/trends.json`**: each run reads the last 60 days again from IODA and Cloudflare Radar and counts, per
     country and UTC day, IODA outage episodes and hours and Radar's annotated outages and verified anomalies, with
     7, 14 and 30-day totals against the same number of days before. IODA's own measurement-wide bursts (one signal
     dropping in 20 or more countries in the same half hour) are left out and listed. Settled days are kept for good
