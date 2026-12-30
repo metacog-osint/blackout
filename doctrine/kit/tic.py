@@ -11,6 +11,7 @@
     python tic.py feeds <feed.geojson> --site <url> --out site/feeds [--by kind=id:2] [--view NAME=KEY=V1,V2]
     python tic.py feeds --check site/feeds
     python tic.py guard --base <sha>  (fail if the commits since <sha> add a local path or private file name)
+    python tic.py guard --output <path>...  (fail if built pages, feeds or data files carry a term kept out of output)
     python tic.py kitcheck          (in a vendored copy: fail if doctrine/kit was edited by hand)
 """
 

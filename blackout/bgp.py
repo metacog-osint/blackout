@@ -14,8 +14,11 @@ Shapes checked against real responses (tests/fixtures/radar/MANIFEST.json, recor
                        above high (developers.cloudflare.com/radar/investigate/bgp-anomalies, read 13 Nov 2026).
                        is_stale and on_going_count are not defined there, so Blackout doesn't use them.
   bgp/leaks/events     result.events[]: id, leak_asn, leak_seg (the AS path segment: upstream, leaker, customer),
-                       countries (one per leak_seg AS), prefix_count, origin_count, peer_count, min_ts, max_ts,
-                       finished, leak_type (1: provider-customer-provider, the only type Radar detects).
+                       countries (the path's countries, in no stated order), prefix_count, origin_count, peer_count, min_ts, max_ts,
+                       finished, leak_type (1: provider-customer-provider, the only type Radar detects);
+                       result.asn_info as above, each page naming its own events' networks. A leak is placed in
+                       the leaker's own asn_info country: read as path order, `countries` put 264 of 991 recorded
+                       leaks in another network's country (30 Dec 2026).
 
 Scale on the 3 days to 05:00 UTC 13 Nov 2026: 197 high-confidence hijacks, 1,012 leaks, nearly all a prefix or two
 seen by a few peers. Each hijack and leak is counted per country for the page; only events seen widely become feed
@@ -40,8 +43,8 @@ MAX_PAGES = {"hijacks": 5, "leaks": 15}
 
 
 def _pages(fetch, base: str, key: str) -> tuple[list[dict], dict, list[dict]]:
-    """Every page of one endpoint: (events, result of page 1 without events, problems)."""
-    events, first, problems = [], {}, []
+    """Every page of one endpoint: (events, result of page 1 without events, its asn_info from every page, problems)."""
+    events, first, problems, info = [], {}, [], []
     total = None
     for page in range(1, MAX_PAGES[key] + 1):
         data = fetch(f"{base}&page={page}")
@@ -55,13 +58,14 @@ def _pages(fetch, base: str, key: str) -> tuple[list[dict], dict, list[dict]]:
             first = {k: v for k, v in res.items() if k != "events"}
             total = (data.get("result_info") or {}).get("total_count")
         events += [e for e in rows if isinstance(e, dict) and e.get("id") is not None]
+        info += res.get("asn_info") if isinstance(res.get("asn_info"), list) else []
         if len(rows) < 100:
             break
     else:
         if isinstance(total, int) and total > len(events):
             problems.append({"endpoint": f"bgp-{key}",
                              "error": f"read {len(events)} of {total} events ({MAX_PAGES[key]} pages)"})
-    return events, first, problems
+    return events, {**first, "asn_info": info}, problems
 
 
 def _names(info) -> dict[int, dict]:
@@ -123,14 +127,14 @@ def parse_leaks(events: list[dict], names: dict, now: datetime) -> list[dict]:
         seg = [int(a) for a in e.get("leak_seg") or [] if str(a).isdigit()]
         ccs = list(e.get("countries") or [])
         leaker = int(e["leak_asn"]) if str(e.get("leak_asn") or "").isdigit() else None
-        where = None
-        if leaker in seg and len(ccs) == len(seg):
-            where = _cc(ccs[seg.index(leaker)])
+        where = _cc((names.get(leaker) or {}).get("country"))
+        if where is None and leaker in seg and len(set(ccs)) == 1:   # an unnamed leaker on a path inside one country
+            where = _cc(ccs[0])
         out.append({
             "radar_id": str(e["id"]),
             "leak_asn": leaker,
             "leak_name": (names.get(leaker) or {}).get("name") if leaker else None,
-            "leak_country": (where or (names.get(leaker) or {}).get("country")) if leaker else where,
+            "leak_country": where if leaker else None,
             "segment": seg,
             "segment_names": [(names.get(a) or {}).get("name") for a in seg],
             "countries": sorted({c for c in (_cc(x) for x in ccs) if c}),

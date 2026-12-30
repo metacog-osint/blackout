@@ -398,7 +398,19 @@ class TestBgp(unittest.TestCase):
         self.assertEqual(self.b["counts"], {"hijacks": 197, "leaks": 1012})  # Radar's total_count for both
         self.assertEqual(self.b["monitors"], 280)
         top = self.b["by_country"][0]
-        self.assertEqual(top, {"country": "BR", "hijacks": 13, "leaks": 212})
+        self.assertEqual(top, {"country": "BR", "hijacks": 13, "leaks": 240})
+
+    def test_a_leak_is_placed_in_the_leakers_own_country(self):
+        events, res, _ = bgp._pages(manifest_fetch(RADAR), bgp.LEAKS_URL, "leaks")
+        names = bgp._names(res["asn_info"])
+        leaks = bgp.parse_leaks(events, names, radar._t(BGP_NOW))
+        wrong = [lk for lk in leaks if (names.get(lk["leak_asn"]) or {}).get("country") not in (None, lk["leak_country"])]
+        self.assertEqual(wrong, [])
+        # Radar lists this path's countries as NL, PL, UA; the leaker, second in the path, is Ukrainian.
+        lk = next(x for x in leaks if x["segment"] == [15830, 60159, 50263])
+        self.assertEqual((lk["leak_country"], lk["countries"]), ("UA", ["NL", "PL", "UA"]))
+        # Each page names only its own networks, so every page's names are read.
+        self.assertLess(sum(1 for x in leaks if x["leak_country"] is None), 12)
 
     def test_only_widely_seen_events_are_notable(self):
         self.assertEqual([h["radar_id"] for h in self.b["notable_hijacks"]], ["172191", "171883"])

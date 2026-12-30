@@ -60,7 +60,9 @@
       "feed": "https://elements.theintelligence.company/data/feed.geojson", "site": "https://elements.theintelligence.company/",
       "terms": "Elements code GNU AGPL-3.0; content per source", "fresh_hours": 12, "stale_hours": 48,
       "owns": ["USGS earthquakes", "USGS volcano alerts", "GDACS", "Copernicus EMS", "NASA FIRMS fire and heat detections",
-               "NOAA NHC", "planned: NWS and SPC, radiation"]
+               "NOAA NHC", "NWS alerts", "SPC outlooks",
+               "NOAA tsunami messages", "MeteoAlarm warnings", "EMSC earthquakes", "NIFC wildfire incidents (WFIGS)",
+               "US Drought Monitor", "NRC event notifications and reactor status"]
     },
     {
       "id": "cordon", "name": "Cordon", "status": "live", "family": "Notices and advisories", "layer": "air",
@@ -68,7 +70,11 @@
       "terms": "Cordon code GNU AGPL-3.0; content per source; Japan Ministry of Foreign Affairs overseas safety open data: Government Standard Terms 2.0, compatible with CC BY 4.0 (free to reuse including commercially, with the source line “出典：外務省 海外安全情報オープンデータ” and the page URL, and a note that the content was edited or processed; never presented as made by the State; terms page ezairyu.mofa.go.jp/html/opendata/support/terms.html, read 25 Nov 2026); Netherlands travel advice: CC0 1.0 as listed on data.overheid.nl (dataset Reisadviezen op nederlandwereldwijd.nl, read 25 Nov 2026), credited to the Ministerie van Buitenlandse Zaken", "fresh_hours": 6, "stale_hours": 24,
       "extra": {"events": "https://cordon.theintelligence.company/data/events.json"},
       "owns": ["US State Department travel advisories", "US embassy departure status and security alerts",
-               "EASA conflict-zone information bulletins", "NGA navigational warnings (MSI)", "planned: FAA NOTAMs, NAVAREA text",
+               "EASA conflict-zone information bulletins", "NGA navigational warnings (MSI)", "FAA NOTAMs (NMS-API): international NOTAMs ranked by significance (/data/notams/significant.json)",
+               "FAA flight restrictions, airspace status and flight prohibitions",
+               "UK, Canadian and New Zealand travel advice", "CDC travel notices", "EASA safety information bulletins",
+               "EPA emergency responses", "Coast Guard safety zones in the Federal Register", "DVIDS news releases",
+               "space weather alerts and advisories (SWPC, NRCan, SIDC, ICAO centres)", "planned: NAVAREA text",
                "Japan overseas safety information (Ministry of Foreign Affairs: danger levels and embassy and consulate notices)", "Netherlands travel advice (colour codes)"]
     },
     {
@@ -77,7 +83,8 @@
       "terms": "Vis code GNU AGPL-3.0; Open-Meteo ensemble data CC BY 4.0 (free for non-commercial use), carrying NOAA NCEP GEFS (US public domain) and ECMWF open data (CC BY 4.0)",
       "fresh_hours": 20, "stale_hours": 48, "warning_problem_prefix": "VS-WP",
       "owns": ["ensemble weather forecasts (Open-Meteo: NOAA GEFS, ECMWF IFS) at named airfields and ports in Watchfloor's zones",
-               "sun and moon illumination at those points (computed)", "planned: scoring against station METARs"]
+               "sun and moon illumination at those points (computed)", "scoring against station METARs (NOAA Aviation Weather Center)",
+               "thunderstorm hazard from CAPE and rain (on trial, capped at Yellow)"]
     },
     {
       "id": "blackout", "name": "Blackout", "status": "live", "family": "Networks", "layer": "cyber",
