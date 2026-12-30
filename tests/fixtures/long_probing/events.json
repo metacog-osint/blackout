@@ -1,0 +1,67 @@
+[
+ {
+  "location": "country/MK",
+  "start": 1795665000,
+  "duration": 2988600,
+  "uncertainty": null,
+  "method": "median",
+  "datasource": "ping-slash24",
+  "status": 0,
+  "fraction": null,
+  "score": 1285656.3421828907,
+  "location_name": "Macedonia",
+  "overlaps_window": true
+ },
+ {
+  "location": "country/PF",
+  "start": 1796329800,
+  "duration": 2323800,
+  "uncertainty": null,
+  "method": "median",
+  "datasource": "ping-slash24",
+  "status": 0,
+  "fraction": null,
+  "score": 994418.9189189188,
+  "location_name": "French Polynesia",
+  "overlaps_window": true
+ },
+ {
+  "location": "country/TN",
+  "start": 1796772000,
+  "duration": 1209600,
+  "uncertainty": null,
+  "method": "median",
+  "datasource": "ping-slash24",
+  "status": 0,
+  "fraction": null,
+  "score": 652225.4918168292,
+  "location_name": "Tunisia",
+  "overlaps_window": false
+ },
+ {
+  "location": "country/PY",
+  "start": 1796776200,
+  "duration": 270600,
+  "uncertainty": null,
+  "method": "median",
+  "datasource": "ping-slash24",
+  "status": 0,
+  "fraction": null,
+  "score": 95847.21424468695,
+  "location_name": "Paraguay",
+  "overlaps_window": false
+ },
+ {
+  "location": "country/GU",
+  "start": 1792257000,
+  "duration": 3947400,
+  "uncertainty": null,
+  "method": "median",
+  "datasource": "ping-slash24",
+  "status": 0,
+  "fraction": null,
+  "score": 1377902.6548672568,
+  "location_name": "Guam",
+  "overlaps_window": true
+ }
+]

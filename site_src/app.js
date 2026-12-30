@@ -1698,6 +1698,10 @@ function renderTrends() {
   $("trend-bursts").append(...(gaps.length ? [h("p", { class: "one" }, "IODA events left out because they start as IODA's own signal returns from a data gap, and the signal is back at its earlier level:"),
     h("ul", { class: "plain" }, gaps.map((g) => h("li", {}, `${(doc.countries[g.country] || {}).name || g.country}, event from `, timeEl(g.start),
       ", no data from ", timeEl(g.gap_from), " to ", timeEl(g.gap_to))))] : []));
+  const cut = ((doc.notes || {}).ioda_long_events || []).filter((g) => g.counted_to);
+  $("trend-bursts").append(...(cut.length ? [h("p", { class: "one" }, "Active-probing events of 3 days or more that IODA kept open after the signal came back. They count only through the last day the signal was 20% or more under its earlier level:"),
+    h("ul", { class: "plain" }, cut.map((g) => h("li", {}, `${(doc.countries[g.country] || {}).name || g.country}, event from `, timeEl(g.start),
+      ...(g.last_low_day ? [", counted through ", day(g.last_low_day)] : [", not counted"]))))] : []));
   $("trend-notes").replaceChildren(h("p", {}, doc.method), h("p", {}, doc.exposure_basis, " ", doc.exposure_source, "."),
     h("p", {}, "Sources: ", doc.sources.join("; "), "."));
   if (T) T.renderAll($("panel-trends"));
