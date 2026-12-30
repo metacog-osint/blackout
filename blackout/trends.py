@@ -89,12 +89,9 @@ IODA_FIELDS = ("episodes", "hours", "hours_by_signal", "max_score")   # a day's 
 EPISODE_SIGNALS = ("bgp", "ping-slash24", "merit-nt")
 HOURS_SIGNALS = ("bgp", "ping-slash24")   # BO-IND-1's signals; darknet alone never makes an outage hour
 RADAR_LIMIT = 1000
-# IODA measurement-wide bursts (found 20 Nov 2026 in the 61 days to that date): one datasource's events starting in the
-# same half hour in 52 to 188 countries at once (ping-slash24 15 and 18 Oct; BGP 9 Nov and three times on 18 Nov, 60 each,
-# each lasting 30 or 60 min). Every other half hour held at most 6 countries. Those are IODA's own collection, not the
-# world's internet, and would swamp any trend, so a burst of BURST_COUNTRIES or more is left out and listed in notes.
-BURST_BIN_S = 1800
-BURST_COUNTRIES = 20
+# IODA's measurement-wide bursts (ioda.py) would swamp any trend, so they are left out and listed in notes.
+BURST_BIN_S = ioda.BURST_BIN_S
+BURST_COUNTRIES = ioda.BURST_COUNTRIES
 GAP_EVENT_S = 3 * 86400  # only events this long are checked for a data gap before them
 GAP_MIN_S = 3 * 3600     # missing data this long is a gap (single missing points are common)
 GAP_END_S = 2 * 3600     # the gap ends this close before the event starts, or later
@@ -135,22 +132,11 @@ def _hours_by_day(spans: list[tuple[float, float]], first: float, last: float) -
     return out
 
 
-def ioda_bursts(events: list[dict]) -> dict[tuple[int, str], int]:
-    """{(half-hour start, datasource): countries} for measurement-wide bursts (BURST_COUNTRIES or more)."""
-    bins: dict[tuple[int, str], set] = {}
-    for ev in events:
-        if not isinstance(ev, dict) or ev.get("datasource") not in EPISODE_SIGNALS:
-            continue
-        try:
-            key = (int(float(ev["start"])) // BURST_BIN_S * BURST_BIN_S, ev["datasource"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        bins.setdefault(key, set()).add(str(ev.get("location")))
-    return {k: len(v) for k, v in bins.items() if len(v) >= BURST_COUNTRIES}
+ioda_bursts = ioda.ioda_bursts
 
 
 def _bin(ev: dict) -> int:
-    return int(float(ev["start"])) // BURST_BIN_S * BURST_BIN_S
+    return ioda.burst_bin(ev["start"])
 
 
 def drop_old_burst_events(events: list[dict], fetch, first: int, previous: dict | None = None,

@@ -1,4 +1,4 @@
-# Blackout Method (`blackout-1.1`)
+# Blackout Method (`blackout-1.2`)
 
 ## Purpose
 
@@ -40,10 +40,19 @@ reaching a network telescope (darknet). All three are one source (`ioda-gatech`)
   24 hours or more uses every point), signal by signal. A signal whose baseline median is under 20 is left out and
   named. A signal that was not read stays unread; nothing is borrowed from another.
 - **`BO-IND-1`** (tier `anomaly`): BGP down 25% or more, or active probing down 25% or more while BGP did not hold
-  within 5%, for at least 30 minutes. Darknet alone never counts.
+  within 5%, for at least 30 minutes. Darknet alone never counts. An incident that has met the rule keeps it, with the
+  largest reading taken, until it ends. The present reading is printed beside it. The drop is a median over the whole
+  incident, so without this a long outage whose routes come back before its hosts do would fall to `BO-IND-4`.
 - **`BO-IND-4`** (`routine`, "single-signal dip"): BGP within 5% while active probing or darknet is down 25% or more.
-  It supports a measurement artefact (`BO-H-1C`). Darknet-only dips open in three or more countries at one moment are
+  Alone it supports a measurement artefact (`BO-H-1C`). When Cloudflare Radar (an outage or a verified anomaly) or
+  NetBlocks (a post about connectivity) reports the country within 24 hours of the start, the item is `neutral`,
+  because a power failure can look the same: users go offline while their networks' routes stay announced. Other darknet-only dips open in three or more countries at one moment are
   listed once, as a change on the telescope's side.
+- **Collection bursts:** when IODA lists events on one signal that start in the same half hour in 20 or more countries,
+  that is a fault in the measurement. It is listed once (tier `routine`, supports `BO-H-1C`) and no country in it is
+  published from its burst event. A country whose BGP or active probing has an event of its own there is measured from
+  that event's start. An event that outlasts the burst by 30 minutes is measured from the burst's end, against the days
+  before its own start. A burst ends at the median end of its events.
 - Drops between 20% and 25% are not published alone. They are kept for the corridor check.
 - **`BO-IND-23`** (tier `anomaly`, region outages): IODA's region series (first-level divisions such as states and
   provinces), read the same way for BGP and active probing (darknet is too thin there). Each run takes IODA's region
@@ -70,7 +79,8 @@ reaching a network telescope (darknet). All three are one source (`ioda-gatech`)
 
 For up to 10 `BO-IND-1` outages a run, OONI is read in the country's own outage hours (up to 24) and compared with the
 same hours of the 5 days before. Blocking rose when the outage hours hold at least 50 measurements, at least 15% of
-them are confirmed blocks or anomalies, and that rate is at least twice the earlier one.
+them are confirmed blocks or anomalies, and that rate is at least twice the earlier one. The earlier hours must hold at least 10 measurements; with fewer there is no earlier
+rate, and the item says so.
 
 - **Blocking rose:** `BO-H-1A`, direction `supports`, which supports a shutdown. The site and app tests that rose the
   same way are named. There is no probability until Verdict has scored this reading.
@@ -169,7 +179,8 @@ in high-latitude ones. The rule and every count are in
 - **City night lights** (`BO-IND-15`): a watched city's newest clear night (NASA Black Marble) 40% or more below the
   median of its clear nights in the 14 before.
 - **US demand** (`BO-IND-16`): a balancing authority's demand 25% or more below what its day-ahead forecast usually
-  implies for 3 hours in a row (EIA-930).
+  implies for 3 hours in a row (EIA-930). Demand at 1% of the forecast or less is a probable reporting gap. It is left
+  out of the rule, and 3 such hours in a row are listed apart, tier `routine`.
 - **Ground stops** (`BO-IND-17`): FAA stops for every airport, for a whole airline, at a carrier's request at two or
   more airports, or with an equipment or communications outage as the condition.
 - **Public posts** (`BO-IND-18`): at least 30 Bluesky posts in 6 hours naming a watched US service with "down" or

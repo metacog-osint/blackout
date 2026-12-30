@@ -87,6 +87,7 @@ function slug(s) {  // feed.py's incident slug: non-alphanumerics to "-", ends t
 // connectivity drop. The darknet note is feed.py's telescope fold: one change seen in many countries at once.
 const SIGNAL_WORDS = { bgp: "routed address space (BGP)", "ping-slash24": "active probing", "merit-nt": "darknet (unsolicited traffic)" };
 const telescope = () => feat("blackout:telescope:");
+const bursts = () => S.feats.map((f) => f.properties).filter((p) => p.id.startsWith("blackout:burst:"));
 function feat(prefix, exact) {
   const f = S.feats.find((x) => (exact ? x.properties.id === prefix : x.properties.id.startsWith(prefix)));
   return f ? f.properties : null;
@@ -337,7 +338,7 @@ function outageRow(o) {
       o.corroborated ? badge("BGP and probing agree", "tip") : null],
     lines: [
       h("p", { class: "line" }, o.asn ? [h("code", {}, o.asn), ` ${o.asn_name || ""}: `] : null, o.summary),
-      muted("From ", timeEl(o.start_time), ` for ${durText(o.duration_minutes)} · BGP ${pctDrop(o.bgp_drop_pct)} · probing ${pctDrop(o.probing_drop_pct)} · darknet ${pctDrop(o.darknet_drop_pct)}`,
+      muted("From ", timeEl(o.start_time), ` for ${durText(o.duration_minutes)}${o.current ? ", signals at the peak:" : ""} · BGP ${pctDrop(o.bgp_drop_pct)} · probing ${pctDrop(o.probing_drop_pct)} · darknet ${pctDrop(o.darknet_drop_pct)}`,
         o.baseline_zscore != null ? ` · z ${o.baseline_zscore} against the 7 days before` : "",
         o.ioda_score != null ? ` · IODA score ${Math.round(o.ioda_score)} (a magnitude, not a percentage)` : ""),
       related ? muted("Context (does not change the assessment): " + related) : null,
@@ -623,7 +624,7 @@ function znppRow(z) {
     ], p });
 }
 
-const EIA_STATE = { low: "under forecast", normal: "within its range", no_range: "too few hours for its range",
+const EIA_STATE = { low: "under forecast", gap: "probable reporting gap", normal: "within its range", no_range: "too few hours for its range",
   stale: "not reporting", no_data: "no data", small: "under 1,000 MW, not assessed" };
 function eiaRow(b) {
   const p = feat(`blackout:us-demand:${b.id.toLowerCase()}:`);
@@ -640,6 +641,12 @@ function eiaRow(b) {
         r.ongoing ? ", through the newest hour read" : "", `; about ${fmt(r.shortfall_mwh)} MWh less than expected.`),
       muted("Reported by the balancing authority to EIA; preliminary, and corrected within days. Blackout measures the gap, not its cause."),
     ], p });
+}
+// Three hours or more at 1% of the forecast or less (eia.NEAR_ZERO): shown, and never as a fall in demand.
+function eiaGapNote(b) {
+  const g = b.gap;
+  return muted(`${b.name} (${b.id}) reported ${fmt(g.worst.demand)} MW against a forecast of ${fmt(g.worst.forecast)} MW, for ${g.hours} hours in a row, `,
+    timeEl(g.start), " to ", timeEl(g.end), ". That is probably a gap in its reports, so it is not counted as a fall in demand.");
 }
 function eiaTable(e) {
   const shown = e.bas.filter((b) => b.state !== "small");
@@ -1013,6 +1020,13 @@ function telescopeCard(tel, folded) {
     folded.map(outageRow));
 }
 
+// A half hour in which IODA listed one signal's events in 20 or more countries (ioda.bursts): one line, not an outage.
+function burstCard(p) {
+  return h("details", { class: "row telescope" },
+    h("summary", {}, h("strong", {}, p.title), ", from ", timeEl(p.data_as_of), "."),
+    h("p", { class: "line muted" }, p.summary));
+}
+
 // An outage inside one region (BO-IND-23, ioda_region.py). IODA names the region's country but gives no point, so the
 // row is listed here and not drawn on the map.
 function regionRow(r) {
@@ -1068,7 +1082,7 @@ function renderOutages(m) {
   const live = S.snap.mode === "live";
   const tel = telescope();
   const { shown, folded } = outageSplit(m.outages, tel);
-  const cards = [...shown.map(outageRow), ...(folded.length ? [telescopeCard(tel, folded)] : [])];
+  const cards = [...shown.map(outageRow), ...(folded.length ? [telescopeCard(tel, folded)] : []), ...bursts().map(burstCard)];
   $("outage-list").replaceChildren(...(cards.length ? cards : [emptyNote(
     m.unread.ioda ? "IODA could not be read this run, so Blackout can't say which countries have an outage. Cloudflare Radar and NetBlocks, below, are read separately. " :
     "No country meets an IODA indicator in this run. A country appears here when IODA lists an outage event and its BGP or active-probing signal is down 25% or more for 30 minutes or longer (BO-IND-1), or when one signal drops while BGP holds (BO-IND-4). ",
@@ -1153,6 +1167,7 @@ function renderPower(m) {
   const low = e ? e.bas.filter((b) => b.state === "low") : [];
   $("eia-list").replaceChildren(...(!e ? [none("EIA-930")] : [
     ...(low.length ? low.map(eiaRow) : [emptyNote(`No balancing authority's demand is 25% or more under what its forecast implies for 3 hours or more (BO-IND-16). ${e.assessed} of ${e.bas.length} read were assessed, through the hour to `, timeEl((e.bas.find((b) => b.window) || {}).window ? e.bas.find((b) => b.window).window.end : null), ". ", NEXT_RUN, ".")]),
+    ...e.bas.filter((b) => b.gap).map(eiaGapNote),
     eiaTable(e)]), ...powerProblems("eia"));
   const o = m.odin;
   $("odin-list").replaceChildren(...(!o ? [none("ODIN")] : [

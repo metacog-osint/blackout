@@ -155,6 +155,17 @@ def previous_znpp(url: str = f"{feed.SITE}/data/snapshot.json") -> dict | None:
     return snap.get("znpp") or snap.get("znpp_last_good") or None
 
 
+def previous_ioda(url: str = f"{feed.SITE}/data/snapshot.json") -> dict | None:
+    """The bursts and the met outages the last live run left for this one (ioda.fetch_ioda_live's `carry`)."""
+    try:
+        snap = _published_json(url)
+    except Exception as exc:
+        print(f"[blackout:collect] last published snapshot not read; no outage's earlier peak is known: {exc}",
+              file=sys.stderr)
+        return None
+    return snap.get("ioda_carry") if snap.get("mode") == "live" else None
+
+
 def previous_nights(url: str = f"{feed.SITE}/data/snapshot.json") -> dict | None:
     try:
         snap = _published_json(url)
@@ -279,7 +290,7 @@ def build_snapshot(raw: dict | None = None) -> dict:
     for o in outages:
         o["acknowledged"] = acknowledged.orders_for(orders, o["country"], o["start_time"], o.get("duration_minutes"))
     censorship = ooni.normalize_ooni_rows(raw.get("raw_ooni", []))
-    corridor_alerts = cables.correlate_cable_corridors(outages, tips=raw_tips)
+    corridor_alerts = cables.correlate_cable_corridors([ioda.present(o) for o in outages], tips=raw_tips)
     tips_out = []
     for t in raw_tips:
         pts = cables.tip_points(t)
@@ -337,6 +348,8 @@ def build_snapshot(raw: dict | None = None) -> dict:
         # GDELT outage headlines (BO-IND-19); the carried per-file matches go to their own file, never the snapshot.
         "gdelt": {k: v for k, v in raw["gdelt"].items() if k not in (gdelt.CARRY_KEY, gdelt.NEW_KEY)} if raw.get("gdelt") else None,
         "netblocks": raw.get("netblocks"),  # NetBlocks' recent posts, parsed (BO-IND-20); live runs only
+        # What the next run must still know: IODA's bursts, and the incidents that met BO-IND-1 with their peak reading.
+        "ioda_carry": raw.get("ioda_carry"),
         "collection": raw.get("collection", {}),
     }
 
@@ -511,8 +524,10 @@ def collect(live: bool = False) -> dict:
                     bad.append({"source": "ooni", "country": o["country"],
                                 "error": f"outage window: {type(exc).__name__}: {exc}"[:200]})
             return got, bad
+        snap["ioda_carry"] = previous_ioda()  # kept as it was if IODA can't be read this run
         try:
-            snap["outages"], stats = budget.run("ioda", ioda.fetch_ioda_live)
+            snap["outages"], stats = budget.run("ioda", ioda.fetch_ioda_live, carry=snap["ioda_carry"])
+            snap["ioda_carry"] = stats.pop("carry", snap["ioda_carry"])
             problems += [{"source": "ioda", **p} for p in stats.pop("problems")]
             snap["collection"]["ioda"] = stats
             # OONI in each BO-IND-1 outage's own country and hours: the event-tied second line (ooni.outage_window).
@@ -931,7 +946,7 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
 # run, so a subscription never breaks.
 FEED_KINDS = ("outage", "region-outage", "access-net", "ooni", "corridor", "radar-outage", "radar-anomaly", "bgp-hijack", "bgp-leak",
               "provider-status", "provider-net", "provider-concurrent", "public", "netblocks", "faa", "night-lights",
-              "us-power", "us-demand", "znpp-power", "satcom", "satcom-short", "telescope")
+              "us-power", "us-demand", "znpp-power", "satcom", "satcom-short", "telescope", "burst")
 
 
 def check_all(root: Path = ROOT) -> list[str]:

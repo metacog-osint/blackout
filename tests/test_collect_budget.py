@@ -37,7 +37,7 @@ DOWN = [(ioda, "fetch_ioda_live"), (ooni, "fetch_ooni_live"), (status_feeds, "fe
         (radar, "fetch_radar"), (bgp, "fetch_bgp"), (iaea, "fetch_znpp"), (stop, "fetch_stop"),
         (odin, "fetch_odin"), (blackmarble, "fetch_blackmarble"), (citizenlab, "fetch_testlists"),
         (satcom, "fetch_traffic"), (blackout_cli.ioda_region, "fetch_region_live")]
-NO_PREVIOUS = ("previous_health", "previous_nights", "previous_eia_hours", "previous_gdelt_counts", "previous_trends",
+NO_PREVIOUS = ("previous_health", "previous_ioda", "previous_nights", "previous_eia_hours", "previous_gdelt_counts", "previous_trends",
                "previous_netblocks", "previous_znpp")
 
 
