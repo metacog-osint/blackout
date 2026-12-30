@@ -97,6 +97,16 @@ each have for the country within 24 hours; percent of normal; the ITU count of p
 users affected); Access Now's shutdown history; OONI's published Findings with overlapping dates; and government
 orders on Blackout's own register (`blackout/acknowledged.json`) covering those dates.
 
+### How often the rule is right
+
+The rule was replayed over 21 September to 26 December 2026 and compared with what other sources reported. Cloudflare
+Radar reported 11 nationwide outages in that time. The rule showed 2 of them as an outage, 6 only as a dip in one
+signal, and 3 not at all. NetBlocks posted 262 reports on whole countries since April 2023, and the rule showed 54 of
+them as an outage. It showed 19 of the 25 reports of shutdowns for exams, and 3 of the 78 that name a power failure. The
+rule showed 30 outages in the period, about 2 a week, and no source in this count had reported 20 of them. A country
+that is missing from the Outages tab may still have an outage. The rule, every count and the limits are in
+[docs/outage-detector-evaluation.md](../docs/outage-detector-evaluation.md).
+
 ## Cable corridors
 
 Five hand-compiled corridors, checked against TeleGeography's public map (no TeleGeography data is copied): Red Sea /
@@ -213,6 +223,7 @@ Public and press reports are not outages Blackout measured, and the company has 
 ## Known limits
 
 - A drop in IODA does not say why.
+- The country rule misses most nationwide power failures. It shows them as a dip in one signal, or not at all.
 - IODA's signals measure routed addresses, responding blocks and unsolicited traffic, not people. Throttling, a
   platform block or a mobile-only cut can leave all three unchanged.
 - Outages are measured by country. A cut confined to one city or district may not move its country's signal.

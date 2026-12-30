@@ -280,5 +280,61 @@ class Reports(unittest.TestCase):
         self.assertIsNone(rp.wilson(0, 0))
 
 
+class Document(unittest.TestCase):
+    """The document, the page and the method text say what docs/outage-detector-evaluation.json holds."""
+    DOC = json.loads((ROOT / "docs" / "outage-detector-evaluation.json").read_text(encoding="utf-8"))
+    # The starts Cloudflare Radar gives (tests/fixtures/trends/radar_outages.json.gz and history/log).
+    RADAR_STARTS = {"SZ": "2026-09-29T11:00:00Z", "NA": "2026-10-14T23:30:00Z", "GU": "2026-10-17T17:00:00Z",
+                    "GY": "2026-10-30T12:00:00Z", "AW": "2026-11-05T18:00:00Z", "CI": "2026-11-23T15:30:00Z",
+                    "PF": "2026-12-03T20:15:00Z", "PY": "2026-12-09T00:45:00Z"}
+
+    def test_the_tables_are_the_stored_count(self):
+        text = (ROOT / "docs" / "outage-detector-evaluation.md").read_text(encoding="utf-8")
+        self.assertIn(rp.report(self.DOC), text)
+
+    def test_the_summary_follows_from_the_rows(self):
+        d, s = self.DOC, self.DOC["summary"]
+        for r in d["radar"]:
+            self.assertEqual(r["result"], rp.verdict(d["episodes"], r["country"], *rp.radar_window(rp.ts(r["day"]))))
+        inside = [e for e in d["episodes"] if rp.ts(rp.FIRST) <= e["start"] < rp.ts(rp.LAST)]
+        got = {"nationwide": rp.tally([r for r in d["radar"] if r["type"] == "NATIONWIDE"]), "all": rp.tally(d["netblocks"]),
+               "outage": rp.flagged([e for e in inside if e["ind1_run"]]),
+               "dip": rp.flagged([e for e in inside if not e["ind1_run"]])}
+        self.assertEqual(json.loads(json.dumps(got)), {"nationwide": s["radar"]["nationwide"], "all": s["netblocks"]["all"],
+                                                       "outage": s["flags"]["outage"], "dip": s["flags"]["dip"]})
+        self.assertEqual((d["failed_parts"], d["notes"]["unread"], d["read_in"]), ({}, {}, "the site's steps"))
+
+    def test_every_page_gives_the_stored_figures(self):
+        s = self.DOC["summary"]
+        n, nb, f = s["radar"]["nationwide"], s["netblocks"]["all"], s["flags"]["outage"]
+        exams, power = s["netblocks"]["by_cause"]["exams"], s["netblocks"]["by_cause"]["power"]
+        said = [f"Cloudflare Radar reported {n['reports']} nationwide outages in that time. The rule showed {n['outage']} of them as "
+                f"an outage, {n['dip']} only as a dip in one signal, and {n['none']} not at all.",
+                f"NetBlocks posted {nb['reports']} reports on whole countries since April 2023, and the rule showed {nb['outage']} "
+                "of them as an outage.",
+                f"It showed {exams['outage']} of the {exams['reports']} reports of shutdowns for exams, and {power['outage']} of "
+                f"the {power['reports']} that name a power failure.",
+                f"The rule showed {f['episodes']} outages in the period, about {round(f['per_week'])} a week, and no source in this "
+                f"count had reported {f['unreported']} of them."]
+        for name in ("docs/outage-detector-evaluation.md", "site_src/index.html", "doctrine/method.md"):
+            text = " ".join((ROOT / name).read_text(encoding="utf-8").split())
+            for sentence in said:
+                self.assertIn(sentence, text, name)
+
+    def test_the_outages_shown_began_when_radar_says(self):
+        shown = {r["country"]: r["day"] for r in self.DOC["radar"] if r["type"] == "NATIONWIDE" and r["result"] != "none"}
+        self.assertEqual(set(shown), set(self.RADAR_STARTS))
+        for cc, start in self.RADAR_STARTS.items():
+            t = rp.post_ts(start)
+            self.assertLessEqual(min(abs(e["start"] - t) for e in self.DOC["episodes"] if e["country"] == cc), 15 * 60, cc)
+
+    def test_the_method_tab_and_the_readme_link_the_document(self):
+        for name in ("site_src/index.html", "README.md", "doctrine/method.md"):
+            self.assertIn("docs/outage-detector-evaluation.md", (ROOT / name).read_text(encoding="utf-8"), name)
+        page = (ROOT / "site_src" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('data-keys="accuracy" data-tab="method"', page)
+        self.assertIn('href="#method/accuracy"', page)
+
+
 if __name__ == "__main__":
     unittest.main()
