@@ -191,7 +191,7 @@ class PublishedLog(unittest.TestCase):
 
         def pub(cc, at=run + 50, start=D0 + 8 * H, bgp=20.0):
             return {"country": cc, "at": at, "start": start, "indicator": "BO-IND-1", "drops": {"bgp": bgp, "ping-slash24": 40.0}}
-        read = {(cc, run): {"start": D0 + 8 * H, "indicator": ind, "burst": False,
+        read = {(cc, run): {"start": D0 + 8 * H, "end": run, "indicator": ind, "burst": False,
                             "drops": {"bgp": bgp, "ping-slash24": 40.6, "merit-nt": None}}
                 for cc, ind, bgp in (("PY", "BO-IND-1", 20.0), ("SL", "BO-IND-4", 0.0))}
         got = rp.against_published([pub("PY"), pub("SL"), pub("BO"), pub("PY", at=run + H), pub("PY", start=D0),
@@ -200,6 +200,19 @@ class PublishedLog(unittest.TestCase):
                          {"published": 5, "off_schedule": 1, "not_in_replay": 2, "compared": 2, "same_indicator": 1})
         self.assertEqual(got["within_1_point"], {"bgp": [1, 2], "ping-slash24": [2, 2], "merit-nt": [0, 0]})
         self.assertEqual([r["country"] for r in got["rows"]], ["SL"])
+
+
+    def test_a_half_hour_that_had_not_come_in(self):
+        """Down 5% for two half hours and 45% for three: the median is 45%, and 25% before the newest half hour is in."""
+        s = D0 + 8 * H
+        with tempfile.TemporaryDirectory() as tmp:
+            store = rp.Store(Path(tmp), world([("PY", "bgp", s, s + H, 5), ("PY", "bgp", s + H, s + 3 * H, 45)]), pause=0)
+            self.assertEqual(rp.without_newest(store, "PY", s, s + 5 * H // 2), {"bgp": 25.0, "ping-slash24": 0.0})
+            said: list = []
+            rp.trace(store, "PY", "2026-10-20", "2026-10-20", log=said.append)
+        self.assertIn("event BGP, 2026-10-20T08:00:00Z to 2026-10-20T09:00:00Z", said)
+        self.assertIn("run 2026-10-20T09:45:00Z: BO-IND-1 from 2026-10-20T08:00:00Z, BGP 25.0, active probing 0.0, "
+                      "darknet None. 1 countries with events, 1 measured", said)
 
 
 class Reports(unittest.TestCase):
@@ -231,8 +244,12 @@ class Reports(unittest.TestCase):
         self.assertEqual((s["flags"]["outage"]["reported"], s["flags"]["outage"]["unreported"]), (2, 1))
         self.assertEqual(s["flags"]["dip"]["by_source"]["radar_outage"], 1)
         for r in radar:
-            r.update(listed=["bgp"] if r["country"] == "PY" else [], deepest={"bgp": 41.5})
-        text = rp.report({"summary": s, "radar": radar})
+            r.update(listed=["bgp"] if r["country"] == "PY" else [], deepest={"bgp": [41.5, "2026-10-20T09:00:00Z"]})
+        for e, ds, by in zip(eps, ("bgp", "bgp", "ping-slash24", "merit-nt"), (["netblocks"], [], [], [])):
+            e.update(peak={ds: 60.0}, reported_by=by)
+        eps[3]["ind1_run"] = None
+        text = rp.report({"summary": s, "radar": radar, "episodes": eps})
+        self.assertIn("| Dips in active probing | 1 | 1 | 0.1 | 0 | 1 |\n| Dips in the darknet alone | 1 | 1 |", text)
         self.assertIn("| Nationwide | 3 | 1 | 1 | 1 | 0 | 33.3% |", text)
         self.assertIn("| Paraguay | 2026-10-20 | Weather | an outage | BGP | 41.5% | not read |", text)
         self.assertIn("| Eswatini | 2026-10-20 | Weather | nothing | no signal | 41.5% | not read |", text)
@@ -241,9 +258,13 @@ class Reports(unittest.TestCase):
         lo = D0 + 8 * H
         with tempfile.TemporaryDirectory() as tmp:
             store = rp.Store(Path(tmp), world([("PK", "bgp", lo + H, lo + 2 * H, 30)]), pause=0)
-            self.assertEqual(rp.deepest(store, "PK", lo, lo + 6 * H), {"bgp": 30.0, "ping-slash24": 0.0})
-            self.assertEqual(rp.listed(store.events(lo - DAY, lo + DAY), "PK", lo, lo + 6 * H), ["bgp"])
-            self.assertEqual(rp.listed(store.events(lo - DAY, lo + DAY), "PK", lo + 2 * H, lo + 6 * H), [])
+            self.assertEqual(rp.deepest(store, "PK", lo, lo + 6 * H),
+                             {"bgp": [30.0, "2026-10-20T09:00:00Z"], "ping-slash24": [0.0, "2026-10-20T08:00:00Z"]})
+            events = store.events(lo - DAY, lo + DAY)
+            self.assertEqual(rp.listed(rp.no_bursts(events), "PK", lo, lo + 6 * H), ["bgp"])
+            self.assertEqual(rp.listed(events, "PK", lo + 2 * H, lo + 6 * H), [])
+            burst = [{**events[0], "location": f"country/A{i}"} for i in range(20)]
+            self.assertEqual(rp.no_bursts(events + burst), [])
 
     def test_the_file_keeps_one_row_on_a_line(self):
         doc = {"a": 1, "rows": [{"x": [1, 2]}, {"x": "é"}], "none": []}

@@ -4,6 +4,7 @@ The counting rule, fixed before the count, and the result: docs/outage-detector-
 
     python tools/outage_replay.py run --cache DIR --out FILE     # read IODA into DIR, replay, write the counts
     python tools/outage_replay.py report FILE                    # the tables of the document, as Markdown
+    python tools/outage_replay.py trace --cache DIR PY 2026-12-09 2026-12-12   # what each run read for one country
 
 The replay calls ioda.fetch_ioda_live, the code the site runs, at every scheduled run time, with the answers cut to what
 had happened by then. IODA is read one request at a time. A part already in DIR is not read again, so a run that stops
@@ -231,7 +232,8 @@ def replay(store: Store, times: list[int], only: str | None = None, log=lambda s
             t0 = ioda._ts(o["start_time"])
             if readings is not None:
                 p = ioda.present(o)
-                readings[(o["country"], now)] = {"start": t0, "indicator": p["indicator_id"], "burst": bool(o["burst"]),
+                readings[(o["country"], now)] = {"start": t0, "end": t0 + 60 * p["duration_minutes"],
+                                                 "indicator": p["indicator_id"], "burst": bool(o["burst"]),
                                                  "drops": {ds: p[f] for ds, f in ioda.SIGNALS.items()}}
             ep = next((e for e in reversed(eps) if e["country"] == o["country"]
                        and abs(e["start"] - t0) <= ioda.INCIDENT_START_S), None)
@@ -314,8 +316,19 @@ def against_published(pub: list[dict], readings: dict, times: list[int]) -> dict
         out["compared"] += 1
         out["same_indicator"] += r["indicator"] == p["indicator"]
         if r["indicator"] != p["indicator"] or any(abs(a - b) > 1 for a, b in both.values()):
-            out["rows"].append({"country": p["country"], "start": p["start"], "run": run, "burst": r["burst"],
-                                "published": [p["indicator"], p["drops"]], "replayed": [r["indicator"], r["drops"]]})
+            out["rows"].append({"country": p["country"], "start": p["start"], "end": r["end"], "run": run,
+                                "burst": r["burst"], "published": [p["indicator"], p["drops"]],
+                                "replayed": [r["indicator"], r["drops"]]})
+    return out
+
+
+def without_newest(store: Store, cc: str, start: int, end: int) -> dict:
+    """The fall of each signal in [start, end) when the newest half hour had not reached IODA yet: {signal: %}."""
+    frm, out = start - ioda.BASELINE_DAYS * DAY, {}
+    for s in site_steps(store.signals(cc, frm, end), frm, end, 600):
+        m = ioda.signal_drop({**s, "values": s["values"][:-1]}, start, end)
+        if m:
+            out[s["datasource"]] = m["drop_pct"]
     return out
 
 
@@ -364,6 +377,12 @@ def radar_window(day0: int) -> tuple[int, int]:
     return day0 - RADAR_BEFORE_S, day0 + RADAR_AFTER_S
 
 
+def no_bursts(events: list[dict]) -> list[dict]:
+    """The events without those of a collection burst."""
+    known = ioda.ioda_bursts(events)
+    return [e for e in events if (ioda.burst_bin(e["start"]), e["datasource"]) not in known]
+
+
 def listed(events: list[dict], cc: str, lo: int, hi: int) -> list[str]:
     """The signals on which IODA lists an event of cc that began in [lo, hi)."""
     return sorted({e["datasource"] for e in events if e["location"] == f"country/{cc}" and lo <= e["start"] < hi})
@@ -371,7 +390,8 @@ def listed(events: list[dict], cc: str, lo: int, hi: int) -> list[str]:
 
 def deepest(store: Store, cc: str, lo: int, hi: int) -> dict:
     """The largest fall of BGP and of active probing in one half hour of [lo, hi), in percent of the median of the 7 days
-    before. It asks what the signals did, whatever IODA listed and whatever the rule made of it."""
+    before, and when that half hour began: {signal: [%, time]}. It asks what the signals did, whatever IODA listed and
+    whatever the rule made of it."""
     frm, out = lo - ioda.BASELINE_DAYS * DAY, {}
     try:
         series = site_steps(store.signals(cc, frm, hi), frm, hi, 600)
@@ -379,9 +399,10 @@ def deepest(store: Store, cc: str, lo: int, hi: int) -> dict:
         return out
     for s in series:
         at = [(s["from"] + i * s["step"], v) for i, v in enumerate(s["values"]) if v is not None]
-        base, cur = [v for t, v in at if t < lo], [v for t, v in at if t >= lo]
+        base, cur = [v for t, v in at if t < lo], [(v, t) for t, v in at if t >= lo]
         if s["datasource"] in ioda.CORE and base and cur and statistics.median(base) > 0:
-            out[s["datasource"]] = round(max(0.0, 100 * (1 - min(cur) / statistics.median(base))), 1)
+            low, when = min(cur)
+            out[s["datasource"]] = [round(max(0.0, 100 * (1 - low / statistics.median(base))), 1), ioda._iso(when)]
     return out
 
 
@@ -425,6 +446,14 @@ def by_cause(rows: list[dict], causes) -> dict:
     return {c: tally([r for r in rows if c in causes(r)]) for c in names}
 
 
+def flagged(eps: list[dict]) -> dict:
+    """Counts of episodes that began in the period, each with its `reported_by`."""
+    return {"episodes": len(eps), "countries": len({e["country"] for e in eps}),
+            "per_week": round(len(eps) / ((ts(LAST) - ts(FIRST)) / DAY / 7), 1),
+            "reported": sum(bool(e["reported_by"]) for e in eps), "unreported": sum(not e["reported_by"] for e in eps),
+            "by_source": {s: sum(s in e["reported_by"] for e in eps) for s in ("radar_outage", "radar_anomaly", "netblocks")}}
+
+
 def summarise(eps: list[dict], radar: list[dict], anomalies: list, posts: list[dict], cases: list[dict]) -> dict:
     """Every count of the document, from the episodes of the period and the replayed NetBlocks reports."""
     lo, hi = ts(FIRST), ts(LAST)
@@ -442,12 +471,7 @@ def summarise(eps: list[dict], radar: list[dict], anomalies: list, posts: list[d
     for name, rows in (("outage", [e for e in inside if e["ind1_run"]]), ("dip", [e for e in inside if not e["ind1_run"]])):
         for e in rows:
             e["reported_by"] = reported_by(e, radar, anomalies, posts)
-        flags[name] = {"episodes": len(rows), "countries": len({e["country"] for e in rows}),
-                       "per_week": round(len(rows) / ((hi - lo) / DAY / 7), 1),
-                       "reported": sum(bool(e["reported_by"]) for e in rows),
-                       "unreported": sum(not e["reported_by"] for e in rows),
-                       "by_source": {s: sum(s in e["reported_by"] for e in rows)
-                                     for s in ("radar_outage", "radar_anomaly", "netblocks")}}
+        flags[name] = flagged(rows)
     return {"radar": {"all": tally(radar), "nationwide": tally(nation), "chance": tally(chance),
                       "by_type": {t: tally([r for r in radar if r["type"] == t])
                                   for t in sorted({str(r["type"]) for r in radar})},
@@ -470,12 +494,12 @@ def _jsonl(name: str) -> list[dict]:
 
 def replay_case(store: Store, c: dict, own_steps: bool = False) -> str:
     """What the site would have shown for one NetBlocks report, from runs a day before it to a day after it. The signals
-    on which IODA lists an event that began in the report's window are put in c["listed"]."""
+    on which IODA lists an event that began in the report's window, bursts left out, are put in c["listed"]."""
     times = run_times(c["at"] - POST_AFTER_S - 6 * H, c["at"] + DAY)
     lo, hi = c["at"] - POST_AFTER_S, c["at"] + POST_BEFORE_S
     try:
         eps, notes = replay(store, times, only=c["country"], own_steps=own_steps)
-        c["listed"] = listed(store.events(times[0] - DAY, times[-1] + 1), c["country"], lo, hi)
+        c["listed"] = listed(no_bursts(store.events(times[0] - DAY, times[-1] + 1)), c["country"], lo, hi)
     except Unread:
         return "unread"
     got = verdict(eps, c["country"], lo, hi)
@@ -500,7 +524,10 @@ def run(cache: Path, out: Path, get=None, pause: float = PAUSE_S, log=print, own
     times, readings = run_times(ts(FIRST) - WARM_DAYS * DAY, ts(LAST) + 2 * DAY), {}
     eps, notes = replay(store, times, log=log, own_steps=own_steps, readings=readings)
     log(f"period done: {len(eps)} episodes, {store.requests} requests")
-    events = store.events(times[0] - DAY, times[-1] + 1)
+    check = against_published(published(), readings, times)
+    for r in check["rows"]:
+        r["without_newest"] = without_newest(store, r["country"], r["start"], r["end"])
+    events = no_bursts(store.events(times[0] - DAY, times[-1] + 1))
     for r in radar:
         window = radar_window(ts(r["day"]))
         r["listed"] = listed(events, r["country"], *window)
@@ -514,12 +541,38 @@ def run(cache: Path, out: Path, get=None, pause: float = PAUSE_S, log=print, own
     doc = {"rule": "docs/outage-detector-evaluation.md", "method": "blackout-1.2", "first": FIRST, "last_excluded": LAST,
            "made": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "read_in": "IODA's own steps" if own_steps else "the site's steps", "notes": notes,
-           "against_published": against_published(published(), readings, times),
+           "against_published": check,
            "steps": sorted(store.steps), "failed_parts": store.failed,
            "summary": summarise(eps, radar, anomaly_days(rows), posts, cases),
            "radar": radar, "netblocks": cases, "episodes": sorted(eps, key=lambda e: (e["start"], e["country"]))}
     out.write_text(dump(doc), encoding="utf-8")
     return doc
+
+
+def trace(store: Store, cc: str, first: str, last: str, log=print) -> None:
+    """One line for each event IODA lists for cc and for each run of the days `first` to `last`, to read a case by hand."""
+    times, carry = run_times(ts(first), ts(last) + DAY), None
+    events = store.events(times[0] - DAY, times[-1] + 1)
+    known = ioda.ioda_bursts(events)
+    for e in events:
+        if e["location"] == f"country/{cc}" and e["start"] + (e["duration"] or 0) >= times[0] - DAY:
+            n = known.get((ioda.burst_bin(e["start"]), e["datasource"]))
+            end = ioda._iso(e["start"] + (e["duration"] or 0))
+            log(f"event {ioda.LABELS[e['datasource']]}, {ioda._iso(e['start'])} to {end}"
+                + (f", in a burst of {n} countries" if n else ""))
+    for now in times:
+        out, stats = ioda.fetch_ioda_live(fetch=answers(store, events, now), now=now, carry=carry)
+        carry = json.loads(json.dumps(stats["carry"]))
+        o = next((o for o in out if o["country"] == cc), None)
+        said = "held in a burst" if cc in stats["held_in_burst"] else "no record"
+        if o:
+            now_o = o["current"] or o
+            said = (f"{o['indicator_id']} from {o['start_time']}, "
+                    + ", ".join(f"{ioda.LABELS[ds]} {now_o[f]}" for ds, f in ioda.SIGNALS.items())
+                    + (", peak kept" if o["current"] else "")
+                    + (", measured after a burst" if o["burst"] else ""))
+        log(f"run {ioda._iso(now)}: {said}. {stats['countries_with_events']} countries with events, "
+            f"{stats['countries_checked']} measured")
 
 
 # The tables ----------------------------------------------------------------------------------------------------------
@@ -554,7 +607,7 @@ def report(doc: dict) -> str:
             "|---|---|---|---|---|---|---|"]
     for e in doc["radar"]:
         if e["type"] == "NATIONWIDE":
-            fall = [f"{e['deepest'][ds]:g}%" if ds in e["deepest"] else "not read" for ds in ioda.CORE]
+            fall = [f"{e['deepest'][ds][0]:g}%" if ds in e["deepest"] else "not read" for ds in ioda.CORE]
             on = ", ".join(ioda.LABELS[ds] for ds in e["listed"]) or "no signal"
             out.append(f"| {ioda.resolve_country(e['country'])[0]} | {e['day']} | {_words(e['cause'])} | "
                        f"{SHOWN[e['result']]} | {on} | {' | '.join(fall)} |")
@@ -567,8 +620,11 @@ def report(doc: dict) -> str:
     table("Cause named in the post", [(k.capitalize(), v) for k, v in n["by_cause"].items()])
     out += ["### What the rule flagged", "",
             "| Shown as | Episodes | Countries | A week | Reported by a source | Not reported |", "|---|---|---|---|---|---|"]
-    for k, name in (("outage", "Outage (BO-IND-1)"), ("dip", "Dip in one signal only (BO-IND-4)")):
-        f = s["flags"][k]
+    dips = [e for e in doc["episodes"] if "reported_by" in e and not e["ind1_run"]]
+    probing = [e for e in dips if e["peak"].get("ping-slash24", 0) >= ioda.IND1_DROP_PCT]
+    for name, f in (("An outage (BO-IND-1)", s["flags"]["outage"]), ("A dip in one signal (BO-IND-4)", s["flags"]["dip"]),
+                    ("Dips in active probing", flagged(probing)),
+                    ("Dips in the darknet alone", flagged([e for e in dips if e not in probing]))):
         out.append(f"| {name} | {f['episodes']} | {f['countries']} | {f['per_week']:g} | {f['reported']} | {f['unreported']} |")
     return "\n".join(out) + "\n"
 
@@ -581,9 +637,15 @@ def main() -> None:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--own-steps", action="store_true", help="read IODA's own steps, as the first count did")
     sub.add_parser("report").add_argument("file", type=Path)
+    t = sub.add_parser("trace")
+    t.add_argument("--cache", type=Path, required=True)
+    for name in ("country", "first", "last"):
+        t.add_argument(name)
     a = ap.parse_args()
     if a.cmd == "run":
         run(a.cache, a.out, log=lambda s: print(s, flush=True), own_steps=a.own_steps)
+    elif a.cmd == "trace":
+        trace(Store(a.cache), a.country, a.first, a.last)
     else:
         sys.stdout.reconfigure(encoding="utf-8")
         print(report(json.loads(a.file.read_text(encoding="utf-8"))), end="")
