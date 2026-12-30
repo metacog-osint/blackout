@@ -1731,7 +1731,7 @@ class TestCollect(unittest.TestCase):
         app = (ROOT / "site_src" / "app.js").read_text(encoding="utf-8")
         for old in ("problem(s)", "update(s)"):
             self.assertNotIn(old, app)
-        self.assertIn('plural(problems.length, "problem")', app)
+        self.assertIn('${listWords(main)} could not be read in this run', app)
         self.assertIn('plural(i.updates, "update")', app)
         self.assertIn("S.snap.znpp_last_good ? znppLastGood(S.snap.znpp_last_good)", app)
         self.assertIn(".map((p) => plainError(p.error))", app)

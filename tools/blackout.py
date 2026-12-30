@@ -103,7 +103,7 @@ SEED_SNAPSHOT = {
             "anomaly_count": 145,
         },
     ],
-    # No seed tips: Wake is not deployed and Elements has nothing to replay here. Tips come only from a live run.
+    # No seed tips: they come only from a live run, because each is another program's own item.
     "raw_tips": [],
     # No seed provider data either: a made-up incident at a real provider is too easy to mistake for a real one.
     # The provider watch fills only in a live run (or a fixture replay in the tests).
@@ -840,6 +840,17 @@ def method_doc(root: Path) -> dict:
     }
 
 
+def published_snapshot(snap: dict, health: dict) -> dict:
+    """The snapshot as the site serves it: each lane's last_ok and failures are this run's, from the feed's health
+    block. The working copy in data/ keeps the previous run's under the same names, because source_health counts on
+    from them."""
+    if not snap.get("collection"):
+        return snap
+    return {**snap, "collection": {**snap["collection"],
+                                   "last_ok": {k: v["last_ok"] for k, v in health.items() if v.get("last_ok")},
+                                   "failures": {k: v["failures"] for k, v in health.items()}}}
+
+
 def build_site(root: Path = ROOT) -> dict[str, str]:
     snap_path = root / "data" / "snapshot.json"
     snap = json.loads(snap_path.read_text(encoding="utf-8")) if snap_path.exists() else build_snapshot()
@@ -847,7 +858,7 @@ def build_site(root: Path = ROOT) -> dict[str, str]:
     countries = json.loads((root / "doctrine" / "kit" / "geo" / "countries.json").read_text(encoding="utf-8"))
 
     files = {
-        "data/snapshot.json": json.dumps(snap, indent=2, ensure_ascii=False) + "\n",
+        "data/snapshot.json": json.dumps(published_snapshot(snap, feed_doc["health"]), indent=2, ensure_ascii=False) + "\n",
         "data/feed.geojson": json.dumps(feed_doc, indent=2, ensure_ascii=False) + "\n",
         "data/world.geojson": _compact(world_shapes(countries)),
         "data/countries.geojson": _compact(country_shapes(countries, map_countries(snap))),

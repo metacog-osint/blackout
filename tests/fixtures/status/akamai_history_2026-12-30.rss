@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Akamai Status - Incident History</title>
+    <link>https://www.akamaistatus.com</link>
+    <description>Statuspage</description>
+    <pubDate>Wed, 30 Dec 2026 05:55:04 +0000</pubDate>
+    <item>
+      <title>Issues with security configuration activations</title>
+      <description>
+&lt;p&gt; &lt;small&gt;Dec &lt;var data-var=&apos;date&apos;&gt;30&lt;/var&gt;, &lt;var data-var=&apos;time&apos;&gt;00:11&lt;/var&gt; UTC&lt;/small&gt;&lt;br&gt; &lt;strong&gt;Resolved&lt;/strong&gt; - We can confirm that the issue was mitigated at 08:36 UTC on December 29, 2026&amp;nbsp;and the service has resumed normal operation. Customers and partners can view additional details about the incident by logging in to: or reaching out to Akamai Support. We apologize for the impact and thank you for your patience and continued support. We are committed to making continuous improvements to make our systems better and prevent a recurrence of this issue. &lt;/p&gt; &lt;p&gt; &lt;small&gt;Dec &lt;var data-var=&apos;date&apos;&gt;29&lt;/var&gt;, &lt;var data-var=&apos;time&apos;&gt;09:55&lt;/var&gt; UTC&lt;/small&gt;&lt;br&gt; &lt;strong&gt;Update&lt;/strong&gt; - We are continuing to monitor for any further issues. &lt;/p&gt; &lt;p&gt; &lt;small&gt;Dec &lt;var data-var=&apos;date&apos;&gt;29&lt;/var&gt;, &lt;var data-var=&apos;time&apos;&gt;09:50&lt;/var&gt; UTC&lt;/small&gt;&lt;br&gt; &lt;strong&gt;Monitoring&lt;/strong&gt; - We have implemented a fix for this issue as of 08:36 UTC on December 29, 2026 and based on current observations, the service is resuming normal operations. Customers and partners can find more details on the Akamai Community: https://community.akamai.com/customers/s/feed/0D5a700001nuGv1CAE. We will continue to monitor to ensure that the impact has been fully mitigated. &lt;/p&gt; &lt;p&gt; &lt;small&gt;Dec &lt;var data-var=&apos;date&apos;&gt;29&lt;/var&gt;, &lt;var data-var=&apos;time&apos;&gt;07:39&lt;/var&gt; UTC&lt;/small&gt;&lt;br&gt; &lt;strong&gt;Update&lt;/strong&gt; - We are continuing to investigate this issue. Customers and partners can find more details on the Akamai Community: https://community.akamai.com/customers/s/feed/0D5a700001nuGv1CAE. We will provide the next update as we make progress. &lt;/p&gt; &lt;p&gt; &lt;small&gt;Dec &lt;var data-var=&apos;date&apos;&gt;29&lt;/var&gt;, &lt;var data-var=&apos;time&apos;&gt;06:50&lt;/var&gt; UTC&lt;/small&gt;&lt;br&gt; &lt;strong&gt;Investigating&lt;/strong&gt; - We are investigating an issue with security configuration related to delayed activations or activations remain in a pending state. We are actively investigating the issue and will provide another update within the next 60 minutes. We will soon be posting more details for customers and partners with a valid Control Center login at https://community.akamai.com/customers/s/feed/0D5a700001nuGv1CAE. If you have questions or are experiencing an impact due to this issue, please use the Support Center on Akamai Community (https://community.akamai.com/customers/s/support) or Akamai Control Center to contact Akamai Technical Support. Contact information is available at https://www.akamai.com/us/en/support/. &lt;/p&gt;      </description>
+      <pubDate>Wed, 30 Dec 2026 00:11:18 +0000</pubDate>
+      <link>https://www.akamaistatus.com/incidents/5zflypv03v29</link>
+      <guid>https://www.akamaistatus.com/incidents/5zflypv03v29</guid>
+    </item>
+    <item>
+      <title>Guardicore Service Update</title>
+      <description>
+&lt;p&gt; &lt;small&gt;Dec &lt;var data-var=&apos;date&apos;&gt;20&lt;/var&gt;, &lt;var data-var=&apos;time&apos;&gt;14:16&lt;/var&gt; UTC&lt;/small&gt;&lt;br&gt; &lt;strong&gt;Investigating&lt;/strong&gt; - Akamai is investigating a limited, unauthorized access to the Akamai Guardicore environment. There is no evidence of unauthorized access to any customer environment, or that any other Akamai services are involved. Akamai has already contacted Akamai Guardicore customers and is taking additional steps to ensure the continued normal operation of Guardicore customer services. &lt;/p&gt;      </description>
+      <pubDate>Sun, 20 Dec 2026 14:16:26 +0000</pubDate>
+      <link>https://www.akamaistatus.com/incidents/pzz0wgbr70h6</link>
+      <guid>https://www.akamaistatus.com/incidents/pzz0wgbr70h6</guid>
+    </item>
+    <item>
+      <title>Microsoft IIS/ASP.NET Vulnerabilities (CVE-2026-142748 - CVE-2026-145705 and CVE-2026-105519)</title>
+      <description>
+&lt;p&gt; &lt;small&gt;Dec &lt;var data-var=&apos;date&apos;&gt;11&lt;/var&gt;, &lt;var data-var=&apos;time&apos;&gt;15:53&lt;/var&gt; UTC&lt;/small&gt;&lt;br&gt; &lt;strong&gt;Update&lt;/strong&gt; - We are also aware of recently disclosed vulnerabilities CVE-2026-145705 and CVE-2026-105519. We are actively working on verifying protections and reviewing affected environments. Customers and partners can find more details on the Akamai Community: https://community.akamai.com/customers/s/feed/0D5a700001kXCpqCAG. We will provide the next update as we make progress. &lt;/p&gt; &lt;p&gt; &lt;small&gt;Dec &lt;var data-var=&apos;date&apos;&gt;10&lt;/var&gt;, &lt;var data-var=&apos;time&apos;&gt;15:36&lt;/var&gt; UTC&lt;/small&gt;&lt;br&gt; &lt;strong&gt;Investigating&lt;/strong&gt; - We are aware of an issue with Microsoft Internet Information Services (IIS) where customers may experience potential security exposure and/or service impact requiring configuration review and mitigation. We are actively working on verifying protections and reviewing affected environments.&amp;nbsp;For&amp;nbsp;full&amp;nbsp;details,&amp;nbsp;technical&amp;nbsp;context,&amp;nbsp;and&amp;nbsp;recommended&amp;nbsp;actions,&amp;nbsp;please review&amp;nbsp;the&amp;nbsp;Akamai&amp;nbsp;Security&amp;nbsp;Research&amp;nbsp;blog&amp;nbsp;post:https://www.akamai.com/blog/security-research/cve-2026-142748-unauthenticated-rce-nemesiis If you have questions or are experiencing an impact due to this issue, please use the Support Center on Akamai Community (https://community.akamai.com/customers/s/support), or Akamai Control Center, to contact Akamai Technical Support. Contact information is available at https://www.akamai.com/us/en/support/. &lt;/p&gt;      </description>
+      <pubDate>Fri, 11 Dec 2026 15:53:07 +0000</pubDate>
+      <link>https://www.akamaistatus.com/incidents/3kbxzql2y9hv</link>
+      <guid>https://www.akamaistatus.com/incidents/3kbxzql2y9hv</guid>
+    </item>
+    </channel>
+</rss>

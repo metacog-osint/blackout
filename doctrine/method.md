@@ -95,7 +95,8 @@ An assessment is published when:
 - BGP or active probing drops 20% or more in two or more of a corridor's countries, starting within 2 hours of each
   other (`BO-IND-2`), or
 - one such country coincides with an Elements or Wake item whose own position is within 50 km of one of the corridor's
-  landing stations or chokepoint (`BO-IND-5`).
+  landing stations or chokepoint (`BO-IND-5`). From Wake, only gaps in a ship's AIS signal and slow spells near a
+  subsea line count, never its ship counts at straits and ports.
 
 Darknet never counts, and single-signal dips are left out. The assessment supports a physical cable fault (`BO-H-2A`)
 at probability 0.75, or 0.85 with such an item nearby. Confidence is separate and follows the doctrine kit's rules.
@@ -181,8 +182,8 @@ Public and press reports are not outages Blackout measured, and the company has 
 ## Gaps and no data
 
 - A source that fails on a run publishes no items on that run. Blackout does not keep the last ones or fill them in.
-  The failure is listed under `collection.problems` in `data/snapshot.json`, the page shows "Incomplete collection",
-  and the feed's `health` marks that source `failing` with its last success. A partial failure (one network, one status
+  The failure is listed under `collection.problems` in `data/snapshot.json`, the page names the source beside its time
+  stamp (in a red "Incomplete collection" notice when it is IODA, OONI or Cloudflare Radar), and the feed's `health` marks that source `failing` with its last success. A partial failure (one network, one status
   feed) marks it too. **An item that disappears while its source is failing has not been shown to have ended.**
 - **IODA unread:** no country or region outages and no corridor check. They are unknown, not zero.
 - **OONI unread:** no censorship rate, and an outage item says OONI was not read and stays `neutral`. It never reads as

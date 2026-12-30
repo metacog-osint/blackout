@@ -1,0 +1,121 @@
+{
+ "type": "FeatureCollection",
+ "program": "wake",
+ "generated_at": "2026-12-30T04:50:00Z",
+ "licence": "IMF PortWatch data: IMF terms of use, reuse with attribution. Digitraffic AIS: CC BY 4.0 (Fintraffic / digitraffic.fi). Norway's AIS: NLOD 2.0, data delivered by BarentsWatch, data owner Kystverket. Subsea lines: ODbL 1.0 (OpenStreetMap).",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      26.23843,
+      59.96286
+     ],
+     [
+      28.32419,
+      60.10079
+     ]
+    ]
+   },
+   "properties": {
+    "contract": "tic-feed/2",
+    "id": "wake:ais-gap:341432002:1798580771",
+    "program": "wake",
+    "title": "AIS gap of 404-414 min: MULTIMARE (cargo), path 0.11 km from Nord Stream 2",
+    "kind": "observation",
+    "tier": "anomaly",
+    "status_class": "reported",
+    "countries": [
+     "DE",
+     "RU"
+    ],
+    "data_as_of": "2026-12-30T04:39:53Z",
+    "published_at": "2026-12-30T04:50:00Z",
+    "valid_until": "2026-12-31T04:39:53Z",
+    "us_person_data": "none",
+    "sources": [
+     {
+      "id": "digitraffic-ais",
+      "publisher": "Fintraffic, Digitraffic Marine (Finland)",
+      "title": "AIS vessel locations and metadata (/api/ais/v1/locations and /vessels)",
+      "url": "https://meri.digitraffic.fi/api/ais/v1/locations",
+      "independence_group": "fintraffic-ais"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     121.3523,
+     20.4889
+    ]
+   },
+   "properties": {
+    "contract": "tic-feed/2",
+    "id": "wake:chokepoint:luzon-strait:2026-11-22",
+    "program": "wake",
+    "title": "Luzon Strait: 93.0 transits a day in the week to 22 Nov 2026, 37% above the same weeks a year earlier, moved level since 1 Nov 2026 (4 weeks)",
+    "kind": "observation",
+    "tier": "anomaly",
+    "status_class": "reported",
+    "countries": [
+     "PH",
+     "TW"
+    ],
+    "data_as_of": "2026-11-22T00:00:00Z",
+    "published_at": "2026-12-30T04:50:00Z",
+    "valid_until": "2026-12-02T23:59:59Z",
+    "us_person_data": "none",
+    "sources": [
+     {
+      "id": "imf-portwatch",
+      "publisher": "IMF PortWatch (International Monetary Fund and University of Oxford)",
+      "title": "Daily Chokepoints Data: vessels crossing each chokepoint, by type",
+      "url": "https://portwatch.imf.org/",
+      "independence_group": "imf-portwatch"
+     }
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     140.6899,
+     35.9166
+    ]
+   },
+   "properties": {
+    "contract": "tic-feed/2",
+    "id": "wake:port:kashima-ibaraki:2026-11-20",
+    "program": "wake",
+    "title": "Kashima-Ibaraki: 10.3 port calls a day in the week to 20 Nov 2026, 37% below the same weeks a year earlier, moved level since 20 Nov 2026 (1 week)",
+    "kind": "observation",
+    "tier": "anomaly",
+    "status_class": "reported",
+    "countries": [
+     "JP"
+    ],
+    "data_as_of": "2026-11-20T00:00:00Z",
+    "published_at": "2026-12-30T04:50:00Z",
+    "valid_until": "2026-12-02T23:59:59Z",
+    "us_person_data": "none",
+    "sources": [
+     {
+      "id": "imf-portwatch-ports",
+      "publisher": "IMF PortWatch (International Monetary Fund and University of Oxford)",
+      "title": "Daily_Ports_Data: port calls at each port by vessel type, and estimated tonnes imported and exported",
+      "url": "https://portwatch.imf.org/",
+      "independence_group": "imf-portwatch"
+     }
+    ]
+   }
+  }
+ ]
+}
