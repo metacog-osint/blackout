@@ -258,8 +258,12 @@ class Reports(unittest.TestCase):
         lo = D0 + 8 * H
         with tempfile.TemporaryDirectory() as tmp:
             store = rp.Store(Path(tmp), world([("PK", "bgp", lo + H, lo + 2 * H, 30)]), pause=0)
-            self.assertEqual(rp.deepest(store, "PK", lo, lo + 6 * H),
-                             {"bgp": [30.0, "2026-10-20T09:00:00Z"], "ping-slash24": [0.0, "2026-10-20T08:00:00Z"]})
+            want = {"bgp": [30.0, "2026-10-20T09:00:00Z"], "ping-slash24": [0.0, "2026-10-20T08:00:00Z"]}
+            self.assertEqual(rp.deepest(store, "PK", lo, lo + 6 * H, {}), want)
+            hour = {"bin": lo + H, "end": lo + 2 * H, "countries": ["PK", "IR"]}
+            self.assertEqual(rp.deepest(store, "PK", lo, lo + 6 * H, {(lo + H, "ping-slash24"): hour}), want)
+            self.assertEqual(rp.deepest(store, "PK", lo, lo + 6 * H, {(lo + H, "bgp"): {**hour, "countries": ["IR"]}}), want)
+            self.assertEqual(rp.deepest(store, "PK", lo, lo + 6 * H, {(lo + H, "bgp"): hour})["bgp"][0], 0.0)
             events = store.events(lo - DAY, lo + DAY)
             self.assertEqual(rp.listed(rp.no_bursts(events), "PK", lo, lo + 6 * H), ["bgp"])
             self.assertEqual(rp.listed(events, "PK", lo + 2 * H, lo + 6 * H), [])

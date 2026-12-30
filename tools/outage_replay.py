@@ -388,17 +388,19 @@ def listed(events: list[dict], cc: str, lo: int, hi: int) -> list[str]:
     return sorted({e["datasource"] for e in events if e["location"] == f"country/{cc}" and lo <= e["start"] < hi})
 
 
-def deepest(store: Store, cc: str, lo: int, hi: int) -> dict:
+def deepest(store: Store, cc: str, lo: int, hi: int, bursts: dict) -> dict:
     """The largest fall of BGP and of active probing in one half hour of [lo, hi), in percent of the median of the 7 days
-    before, and when that half hour began: {signal: [%, time]}. It asks what the signals did, whatever IODA listed and
-    whatever the rule made of it."""
+    before, and when that half hour began: {signal: [%, time]}. The hours of a burst (ioda.bursts) that cc was part of
+    are left out. It asks what the signals did, whatever IODA listed and whatever the rule made of it."""
     frm, out = lo - ioda.BASELINE_DAYS * DAY, {}
     try:
         series = site_steps(store.signals(cc, frm, hi), frm, hi, 600)
     except Unread:
         return out
     for s in series:
+        held = [(b["bin"], b["end"]) for (_, ds), b in bursts.items() if ds == s["datasource"] and cc in b["countries"]]
         at = [(s["from"] + i * s["step"], v) for i, v in enumerate(s["values"]) if v is not None]
+        at = [(t, v) for t, v in at if not any(a <= t < (b or hi) for a, b in held)]
         base, cur = [v for t, v in at if t < lo], [(v, t) for t, v in at if t >= lo]
         if s["datasource"] in ioda.CORE and base and cur and statistics.median(base) > 0:
             low, when = min(cur)
@@ -527,12 +529,13 @@ def run(cache: Path, out: Path, get=None, pause: float = PAUSE_S, log=print, own
     check = against_published(published(), readings, times)
     for r in check["rows"]:
         r["without_newest"] = without_newest(store, r["country"], r["start"], r["end"])
-    events = no_bursts(store.events(times[0] - DAY, times[-1] + 1))
+    events = store.events(times[0] - DAY, times[-1] + 1)
+    bursts, events = ioda.bursts(events, times[-1]), no_bursts(events)
     for r in radar:
         window = radar_window(ts(r["day"]))
         r["listed"] = listed(events, r["country"], *window)
         if r["type"] == "NATIONWIDE":
-            r["deepest"] = deepest(store, r["country"], *window)
+            r["deepest"] = deepest(store, r["country"], *window, bursts)
     for i, c in enumerate(cases):
         c["result"] = replay_case(store, c, own_steps)
         store.mem.clear()  # the parts are on disk
@@ -602,7 +605,7 @@ def report(doc: dict) -> str:
     table("Radar outages", [("Nationwide", r["nationwide"]), ("The same countries 7 and 14 days away", r["chance"]),
                             *[(k.capitalize(), v) for k, v in r["by_type"].items() if k != "NATIONWIDE"]])
     out += ["### The nationwide outages, one by one", "",
-            "The last two columns give the largest fall in one half hour of the window, whatever the rule made of it.", "",
+            "The last two columns give the largest fall in one half hour of the window, outside collection bursts.", "",
             "| Country | UTC day | Cause Radar gives | Shown as | IODA listed an event on | BGP | Active probing |",
             "|---|---|---|---|---|---|---|"]
     for e in doc["radar"]:
