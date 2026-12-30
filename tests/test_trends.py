@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from blackout import archive, feed, trends  # noqa: E402
 from test_blackout import blackout_cli  # noqa: E402
+from test_long_probing import recorded_signal  # noqa: E402
 from test_netblocks import nb_posts  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures" / "trends"
@@ -31,6 +32,8 @@ def _load(name):
 
 
 def ioda_fetch(url):
+    if "/signals/raw/" in url:   # recorded for this period's three long active-probing events, OSError for the others
+        return recorded_signal(url)
     assert "/outages/events?" in url and "entityType=country" in url, url
     return _load("ioda_events.json.gz")
 
@@ -284,8 +287,8 @@ class TestTrends(unittest.TestCase):
         windows = []
 
         def capped(url):
-            if "/signals/" in url:  # the data-gap check reads signals; only the event windows are counted here
-                raise OSError("not recorded")
+            if "/signals/" in url:  # the checks on long events read signals; only the event windows are counted here
+                return ioda_fetch(url)
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
             lo, hi = int(qs["from"][0]), int(qs["until"][0])
             if hi - lo > trends.BURST_BIN_S:   # not the half hours an older event began in
@@ -345,7 +348,8 @@ class TestTrends(unittest.TestCase):
 
 class TestLongEvents(unittest.TestCase):
     """IODA lists an event only when it began within `extendWindow` (default 14 days) before `from`, and cuts it at
-    `until`. Shapes as IODA gives them; the events themselves are made up."""
+    `until`. Shapes as IODA gives them; the events themselves are made up, and each signal is at half its level while
+    an event lasts."""
     NOW = datetime(2026, 12, 30, 6, 0, tzinfo=timezone.utc)
 
     @staticmethod
@@ -355,7 +359,11 @@ class TestLongEvents(unittest.TestCase):
     def ioda(self, events, fail_bins=False, log=None):
         def fetch(url):
             if "/signals/" in url:
-                raise OSError("not recorded")
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+                lo, hi, sig = int(q["from"][0]), int(q["until"][0]), (url.split("/country/")[1][:2], q["datasource"][0])
+                return {"data": [[{"datasource": sig[1], "from": lo, "step": 600, "values": [
+                    50 if any((cc, ds) == sig and s <= t < e for cc, ds, s, e in events) else 100
+                    for t in range(lo, hi, 600)]}]]}
             q = {k: int(v[0]) for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(url).query).items()
                  if v[0].isdigit()}
             lo, hi, back = q["from"], q["until"], q.get("extendWindow", 14 * 86400)

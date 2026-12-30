@@ -1,0 +1,28 @@
+{
+  "note": "Real IODA answers read by blackout.trends.cut_long_probing, recorded by tests/make_long_probing_fixtures.py; nothing edited. IODA: Georgia Tech, credited (no data licence stated).",
+  "now": "2026-12-30T18:00:00Z",
+  "recorded_at": "2026-12-30T18:16:53Z",
+  "files": {
+    "GU-1.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/GU?from=1791047400&until=1793380200&datasource=ping-slash24",
+    "GU-2.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/GU?from=1793380200&until=1795713000&datasource=ping-slash24",
+    "GU-3.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/GU?from=1795713000&until=1796204400&datasource=ping-slash24",
+    "MK-1.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/MK?from=1794455400&until=1796788200&datasource=ping-slash24",
+    "MK-2.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/MK?from=1796788200&until=1798653600&datasource=ping-slash24",
+    "PF-1.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/PF?from=1795120200&until=1797453000&datasource=ping-slash24",
+    "PF-2.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/PF?from=1797453000&until=1798653600&datasource=ping-slash24",
+    "PY-1.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/PY?from=1795566600&until=1797046800&datasource=ping-slash24",
+    "TN-1.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/TN?from=1795562400&until=1797895200&datasource=ping-slash24",
+    "TN-2.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/TN?from=1797895200&until=1797981600&datasource=ping-slash24"
+  },
+  "older": {
+    "events": "tests/fixtures/trends/ioda_events.json.gz",
+    "now": "2026-11-20T15:00:00Z",
+    "recorded_at": "2026-12-30T18:28:25Z",
+    "files": {
+      "CV-1.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/CV?from=1788792000&until=1791124800&datasource=ping-slash24",
+      "CV-2.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/CV?from=1791124800&until=1792284600&datasource=ping-slash24",
+      "TN-3.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/TN?from=1789514400&until=1791847200&datasource=ping-slash24",
+      "TN-4.json.gz": "https://api.ioda.inetintel.cc.gatech.edu/v2/signals/raw/country/TN?from=1791847200&until=1791933600&datasource=ping-slash24"
+    }
+  }
+}

@@ -57,6 +57,14 @@ each window's end, so of its copies the longest is kept. An event that began bef
 burst the series no longer sees, so the half hour it began in is read once (notes.ioda_start_bins) and a burst's
 events are left out. While any such start is unread its event is left out and no day is archived.
 
+Long active-probing events (added 30 Dec 2026): IODA can keep an active-probing event open for weeks after the signal
+came back (North Macedonia from 26 Nov, French Polynesia from 3 Dec). An event of LONG_PROBING_S or more counts only
+through the last UTC day on which the signal's median was ioda.MIN_DROP_PCT or more under its median of the 14 days
+before the event (notes.ioda_long_events). A fall too short to lower any day's median counts through the day the event
+began (French Polynesia's power cut of 3 Dec: six readings, one hour). An event with no reading that low is left out.
+An event counts in full while no later reading shows the signal back, and when its earlier level is under
+ioda.MIN_BASELINE. A day is archived three days after it ends, by what the signal had shown until then.
+
 A source that cannot be read leaves its fields null (never 0) and is listed in `problems`; nothing is carried over or
 filled in. Days settled (older than SETTLE_DAYS) are appended once to history/trends-days.jsonl by `archive`, so no
 day is lost when it leaves the window.
@@ -97,6 +105,7 @@ GAP_MIN_S = 3 * 3600     # missing data this long is a gap (single missing point
 GAP_END_S = 2 * 3600     # the gap ends this close before the event starts, or later
 GAP_BEFORE_S = 14 * 86400   # how far before the start the signal is read (the baseline and the gap)
 GAP_DEADLINE_S = 100.0   # no new gap check starts this long after fetch began
+LONG_PROBING_S = 3 * 86400   # an active-probing event this long counts only through its last low day
 STANDING_DAYS = 7        # an IODA BGP-only flag set STANDING_HOURS+ a day this many days in a row is standing:
 STANDING_HOURS = 18.0    # listed apart, never a datable outage
 
@@ -248,8 +257,8 @@ def _gap_check(ev: dict, fetch, now: int) -> dict | None:
     baseline, current = statistics.median(base), statistics.median(cur)
     if baseline < ioda.MIN_BASELINE[ds] or current < baseline * (1 - ioda.MIN_DROP_PCT / 100.0):
         return None
-    return {"country": cc, "datasource": ds, "start": _iso(start), "gap_from": _iso(gap[0]), "gap_to": _iso(gap[1]),
-            "baseline": round(baseline, 1), "current": round(current, 1)}
+    return {"country": cc, "name": ioda.resolve_country(cc)[0], "datasource": ds, "start": _iso(start),
+            "gap_from": _iso(gap[0]), "gap_to": _iso(gap[1]), "baseline": round(baseline, 1), "current": round(current, 1)}
 
 
 def drop_gap_events(events: list[dict], fetch, now: int, previous: dict | None = None,
@@ -304,6 +313,104 @@ def drop_gap_events(events: list[dict], fetch, now: int, previous: dict | None =
                   "ioda_gap_checked": sorted(keep_checked), "ioda_gap_unchecked": len(unchecked)}
 
 
+def _signal(cc: str, ds: str, lo: int, hi: int, fetch) -> list[tuple[int, float | None]]:
+    """One country signal's points from lo to hi, read in windows IODA accepts."""
+    out: list[tuple[int, float | None]] = []
+    while lo < hi:
+        until = min(lo + IODA_CHUNK_DAYS * 86400, hi)
+        q = urllib.parse.urlencode({"from": lo, "until": until, "datasource": ds})
+        out += [(t, v) for t, v in _points(fetch(f"{ioda.API}/signals/raw/country/{cc}?{q}"), ds)[0] if lo <= t < until]
+        lo = until
+    return out
+
+
+def _epoch(iso: str) -> int:
+    return int(datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp())
+
+
+def _day_end(day: str) -> int:
+    return _epoch(f"{day}T00:00:00Z") + 86400
+
+
+def _low_days(ev: dict, fetch, now: int, prior: dict | None) -> dict:
+    """The note for one long active-probing event: its earlier level and the last UTC day whose median was
+    ioda.MIN_DROP_PCT or more under it. `prior` (the last run's note) saves reading the days before its last one."""
+    cc, start = str(ev["location"]).split("/", 1)[1].upper(), int(float(ev["start"]))
+    end = min(start + int(float(ev.get("duration") or 0)), now)
+    note = {"country": cc, "name": ioda.resolve_country(cc)[0], "start": _iso(start), "event": _event_key(ev)}
+    if prior is not None:
+        if prior.get("baseline") is None or _epoch(prior["read_to"]) >= end:
+            return prior
+        baseline, low = prior["baseline"], [prior["last_low_full_day"]] if prior["last_low_full_day"] else []
+        read = [prior["last_read_day"]] if prior["last_read_day"] else []
+        points = _signal(cc, "ping-slash24", max(start, _day_end(prior["read_to"][:10]) - 86400), end, fetch)
+    else:
+        points = _signal(cc, "ping-slash24", start - GAP_BEFORE_S, end, fetch)
+        base = [v for t, v in points if t < start and v is not None]
+        baseline, low, read = round(statistics.median(base), 1) if len(base) >= 3 else None, [], []
+        if baseline is None or baseline < ioda.MIN_BASELINE["ping-slash24"]:
+            return {**note, "baseline": None, "last_low_day": None, "last_low_full_day": None, "last_read_day": None,
+                    "read_to": _iso(end)}
+    by_day: dict[str, list[float]] = {}
+    for t, v in points:
+        if start <= t < end and v is not None:
+            by_day.setdefault(_day(t), []).append(v)
+    line = baseline * (1 - ioda.MIN_DROP_PCT / 100.0)
+    low += [d for d, vs in by_day.items() if statistics.median(vs) <= line]
+    if not low and min(by_day.get(_day(start), [baseline])) <= line:   # a fall of a few hours on the day it began
+        low = [_day(start)]
+    return {**note, "baseline": baseline, "last_low_day": max(low, default=None),
+            # The day still being read can change its median, so the next run reads it again.
+            "last_low_full_day": max((d for d in low if _day_end(d) <= end), default=None),
+            "last_read_day": max(read + list(by_day), default=None), "read_to": _iso(end)}
+
+
+def _counted_to(note: dict, start: int, end: int) -> int:
+    """When a long event stops counting: with its last low day once a later reading shows the signal back, else at its
+    own end. An event with no low reading does not count at all."""
+    low = note["last_low_day"]
+    if note["baseline"] is None or (note["last_read_day"] or "") <= (low or ""):
+        return end
+    return min(end, _day_end(low)) if low else start
+
+
+def cut_long_probing(events: list[dict], fetch, now: int, previous: dict | None = None,
+                     clock=time.monotonic, started: float | None = None) -> tuple[list[dict], dict]:
+    """(events with each long active-probing event ending with its last low day, notes). An event whose signal could
+    not be read stays cut when the last run had read the signal back, and else counts in full. Either way it is
+    counted in ioda_long_unread and no day is archived."""
+    started = clock() if started is None else started
+    prior = {n["event"]: n for n in ((previous or {}).get("notes") or {}).get("ioda_long_events") or []}
+    bursts = ioda_bursts(events)
+    cands = {}
+    for i, ev in enumerate(events):
+        try:
+            if (ev["datasource"] == "ping-slash24" and str(ev["location"]).startswith("country/")
+                    and float(ev.get("duration") or 0) >= LONG_PROBING_S
+                    and (int(float(ev["start"])) // BURST_BIN_S * BURST_BIN_S, "ping-slash24") not in bursts):
+                cands[i] = _event_key(ev)
+        except (KeyError, TypeError, ValueError):
+            continue
+    out, notes, unread = list(events), [], 0
+    for i, k in sorted(cands.items(), key=lambda ik: (ik[1] not in prior, ik[1])):
+        ev, note = events[i], prior.get(k)
+        start = int(float(ev["start"]))
+        end = min(start + int(float(ev["duration"])), now)
+        try:
+            if clock() - started > GAP_DEADLINE_S:
+                raise TimeoutError("the time for reading signals is used up")
+            note = _low_days(ev, fetch, now, note)
+        except Exception:  # noqa: BLE001 - counted as unread, and judged by the last run's note
+            unread += 1
+            if note is None:
+                continue
+        cut = _counted_to(note, start, end)
+        notes.append({**note, "counted_to": _iso(cut) if cut < end else None})
+        out[i] = {**ev, "duration": cut - start} if cut > start else None
+    return [ev for ev in out if ev is not None], {
+        "ioda_long_events": sorted(notes, key=lambda n: n["event"]), "ioda_long_unread": unread}
+
+
 def _transient(exc: BaseException) -> bool:
     """A read that failed by waiting too long or by a dropped connection, which a second try may get past."""
     if isinstance(exc, urllib.error.HTTPError):
@@ -344,7 +451,7 @@ def carried_ioda(previous: dict | None, first_day: str) -> tuple[dict, dict] | N
             if day >= first_day and isinstance(r, dict) and any(k in r for k in IODA_FIELDS):
                 out.setdefault(cc, {})[day] = {k: r[k] for k in IODA_FIELDS if k in r}
     info = {"gap_notes": {k: v for k, v in (previous.get("notes") or {}).items() 
-                          if k.startswith(("ioda_gap_", "ioda_start", "ioda_old_burst"))},
+                          if k.startswith(("ioda_gap_", "ioda_start", "ioda_old_burst", "ioda_long_"))},
             "generated_at": previous.get("generated_at"), "through_day": previous.get("today"),
             "bursts_left_out": (previous.get("notes") or {}).get("ioda_bursts_left_out") or []}
     return out, info
@@ -599,7 +706,9 @@ def build(ioda_events: list[dict] | None, radar_outages: list[dict] | None, rada
                    f"datasource starting in the same half hour in {BURST_COUNTRIES} or more countries are IODA's own "
                    "collection, not the world's internet, and are left out (listed in notes). An event of "
                    "three days or more that starts as its signal returns from a data gap, with the latest day back at "
-                   "the level before the gap, is left out too (listed in notes). Windows end on the "
+                   "the level before the gap, is left out too (listed in notes). An active-probing event of three days or "
+                   f"more counts only through the last day its signal's median was {ioda.MIN_DROP_PCT:g}% or more "
+                   "under its median of the 14 days before the event (listed in notes). Windows end on the "
                    "last complete UTC day and are set against the same number of days before. Counts of what the "
                    "sources report, not a judgment of cause; compare a country with itself. NetBlocks posts naming "
                    "the country (from its hashtags, or names when it uses none), those about connectivity, and the "
@@ -770,7 +879,9 @@ def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_g
                                                          last_doc, started=started)
         ioda_events, gap_notes = drop_gap_events(ioda_events, ioda_fetch.once, int(now.timestamp()), last_doc,
                                                  started=started)
-        gap_notes.update(start_notes)
+        ioda_events, long_notes = cut_long_probing(ioda_events, ioda_fetch.once, int(now.timestamp()), last_doc,
+                                                   started=started)
+        gap_notes.update({**start_notes, **long_notes})
     return (build(ioda_events, radar_out, radar_anom, now, problems, days, netblocks_posts, satcom_daily, ioda_carry,
                   gap_notes), problems)
 
@@ -778,13 +889,14 @@ def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_g
 def settled_rows(doc: dict, now: datetime | None = None) -> list[dict]:
     """One archive row per country and settled day (older than SETTLE_DAYS), for history/trends-days.jsonl. Only
     days whose sources were all read are archived, so a failed read never writes a false zero, and none while an event
-    that began before the series is still unchecked, so no day is saved without its hours."""
+    that began before the series is still unchecked, so no day is saved without its hours, or while a long
+    active-probing event is unread, so none is saved with hours that do not count."""
     if not isinstance(doc, dict) or doc.get("format") != FORMAT or doc.get("mode") != "live":
         return []
     read = doc.get("read") or {}
     if not all(read.get(k) for k in ("ioda", "radar_outages", "radar_anomalies", "netblocks")) or doc.get("ioda_carried"):
         return []
-    if (doc.get("notes") or {}).get("ioda_starts_unread"):
+    if (doc.get("notes") or {}).get("ioda_starts_unread") or (doc.get("notes") or {}).get("ioda_long_unread"):
         return []
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     cutoff = (_midnight(now) - timedelta(days=SETTLE_DAYS)).strftime("%Y-%m-%d")

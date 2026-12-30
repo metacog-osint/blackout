@@ -747,6 +747,10 @@
         out and listed in the file. An IODA event still open counts even when it began before the series, up to 180
         days earlier. A source that cannot be read leaves its counts empty, never zero. Days older than
         three days are kept for good in the repository's <code>history/trends-days.jsonl</code>.</p>
+      <p>IODA can keep an active-probing event open for weeks after the signal has come back. An event of 3 days or more
+        therefore counts only through the last UTC day on which the signal's median was 20% or more under its median of
+        the 14 days before the event, once a later reading shows the signal back. A fall too short to lower any day's
+        median counts through the day it began. The file lists each event and the day it is counted to.</p>
     </section>
 
     <section class="card" aria-labelledby="m-ind-h">

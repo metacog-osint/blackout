@@ -107,6 +107,20 @@ rule showed 30 outages in the period, about 2 a week, and no source in this coun
 that is missing from the Outages tab may still have an outage. The rule, every count and the limits are in
 [docs/outage-detector-evaluation.md](../docs/outage-detector-evaluation.md).
 
+### Outage hours in the daily series
+
+`data/trends.json` counts, for each country and UTC day, the hours inside a BGP or active-probing event that IODA lists.
+The Trends tab and the quarterly pages use these hours. The file names every event that is left out or cut:
+
+- A collection burst is left out. That is 20 or more countries with an event on one signal in the same half hour.
+- An event of 3 days or more is left out when it starts as its signal returns from a data gap and the signal is back at
+  its earlier level.
+- An active-probing event of 3 days or more counts only through the last UTC day on which the signal's median was 20% or
+  more under its median of the 14 days before the event, once a later reading shows the signal back. A fall too short to
+  lower any day's median counts through the day it began. IODA can keep such an event open for weeks: North Macedonia's
+  event of 26 November 2026 was still open on 30 December, although every daily median since 30 November was within 20%
+  of the earlier level.
+
 ## Cable corridors
 
 Five hand-compiled corridors, checked against TeleGeography's public map (no TeleGeography data is copied): Red Sea /
