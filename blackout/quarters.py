@@ -72,7 +72,9 @@ def standing_days(rows: list[dict]) -> set[tuple[str, str]]:
 
 
 def build(rows: list[dict], names: dict[str, str] | None = None) -> dict:
+    from blackout import archive
     names = names or {}
+    rows = archive.newest_days(rows)    # a day read again later counts once, by its newest reading
     standing_at = standing_days(rows)
     held: dict[str, set] = {}
     per: dict[str, dict[str, dict]] = {}

@@ -220,6 +220,41 @@ def archive_trends(history: Path, doc: dict | None, now=None) -> int:
     return append_jsonl(path, [r for r in rows if r["day"] not in have])
 
 
+def newest_days(rows: list[dict]) -> list[dict]:
+    """The rows of history/trends-days.jsonl with each day's newest reading only. The file is append-only, so a
+    corrected reading is appended as a second `day` row with its own read_at, followed by that day's rows; it replaces
+    every earlier row of the day, a country it no longer lists included."""
+    out: dict[int, dict] = dict(enumerate(rows))
+    held: dict[str, list[int]] = {}
+    days: set[str] = set()
+    for i, r in enumerate(rows):
+        day = r.get("day")
+        if r.get("kind") == "day":
+            if day in days:
+                for j in held.pop(day, []):
+                    del out[j]
+            days.add(day)
+        held.setdefault(day, []).append(i)
+    return list(out.values())
+
+
+def correct_trends(history: Path, doc: dict | None, first_day: str, now=None) -> int:
+    """Append a corrected reading of the settled days from `first_day` that the file already holds, where it differs
+    from the newest one held. Never run by the workflow; the earlier lines stay as they are."""
+    from blackout import trends
+    rows = [r for r in trends.settled_rows(doc or {}, now) if r["day"] >= first_day]
+    path = Path(history) / TRENDS_FILE
+
+    def by_day(rs):
+        out: dict[str, list[dict]] = {}
+        for r in rs:
+            out.setdefault(r["day"], []).append({k: v for k, v in r.items() if k != "read_at"})
+        return out
+    old, new = by_day(newest_days(read_rows(path))), by_day(rows)
+    changed = {d for d in new if d in old and new[d] != old[d]}
+    return append_jsonl(path, [r for r in rows if r["day"] in changed])
+
+
 NETBLOCKS_FILE = "netblocks-posts.jsonl"   # the private file's name, and the public file's until 24 Nov 2026
 NETBLOCKS_INDEX = "netblocks-index.jsonl"
 

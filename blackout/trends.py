@@ -50,6 +50,13 @@ normal, an event from 04:40Z still open on 29 Dec with the signal flat at its no
 event of GAP_EVENT_S or more is left out, and listed in notes, when its signal had no data for GAP_MIN_S or more up
 to the event's start and the latest day of the event is within ioda.MIN_DROP_PCT of the median before the gap.
 
+Long events (added 30 Dec 2026): IODA lists an event only when it began less than 14 days before a request's `from`,
+unless `extendWindow` (seconds) reaches further, so each window asks back to LOOKBACK_DAYS before the first day.
+Without it an event older than that vanished from the newest days and the series showed a fall. IODA cuts an event at
+each window's end, so of its copies the longest is kept. An event that began before the first day may belong to a
+burst the series no longer sees, so the half hour it began in is read once (notes.ioda_start_bins) and a burst's
+events are left out. While any such start is unread its event is left out and no day is archived.
+
 A source that cannot be read leaves its fields null (never 0) and is listed in `problems`; nothing is carried over or
 filled in. Days settled (older than SETTLE_DAYS) are appended once to history/trends-days.jsonl by `archive`, so no
 day is lost when it leaves the window.
@@ -74,6 +81,7 @@ IODA_LIMIT = 5000        # per call; a full page means the answer may be cut sho
 IODA_CHUNK_DAYS = 27     # IODA refuses a window over 28 days without entityCode filters (HTTP 400, seen 17 Dec 2026:
                          # "time window must not exceed 28 days without a specific entityCode filter"), so the
                          # DAYS-day read is sent in windows of this many days and the events are merged
+LOOKBACK_DAYS = 180      # how long before the first day an event may have begun (IODA's default is 14 days)
 IODA_TRIES = 3           # reads of one IODA window before the run gives up on it (timeouts and dropped connections)
 IODA_PAUSE_S = (5.0, 15.0)   # waits before the second and third try
 IODA_RETRY_BUDGET_S = 150.0  # no new try starts after this long into the IODA read
@@ -139,6 +147,61 @@ def ioda_bursts(events: list[dict]) -> dict[tuple[int, str], int]:
             continue
         bins.setdefault(key, set()).add(str(ev.get("location")))
     return {k: len(v) for k, v in bins.items() if len(v) >= BURST_COUNTRIES}
+
+
+def _bin(ev: dict) -> int:
+    return int(float(ev["start"])) // BURST_BIN_S * BURST_BIN_S
+
+
+def drop_old_burst_events(events: list[dict], fetch, first: int, previous: dict | None = None,
+                          clock=time.monotonic, started: float | None = None) -> tuple[list[dict], dict]:
+    """(events without those that began before `first` in a measurement-wide burst, notes). The window requests return
+    only a burst's still-open events, so each such half hour is read by itself, once: `previous` (the last published
+    trends document) holds the counts already read. An event whose half hour is unread is left out and counted."""
+    started = clock() if started is None else started
+    known = {k: v for k, v in (((previous or {}).get("notes") or {}).get("ioda_start_bins") or {}).items()
+             if isinstance(v, dict)}
+    old: dict[int, list[dict]] = {}
+    kept = []
+    for ev in events:
+        try:
+            is_old = ev["datasource"] in EPISODE_SIGNALS and float(ev["start"]) < first
+        except (KeyError, TypeError, ValueError):
+            is_old = False
+        if is_old:
+            old.setdefault(_bin(ev), []).append(ev)
+        else:
+            kept.append(ev)
+    bins, unread, left_out = {}, 0, []
+    # Half hours that carry outage hours are read before darknet-only ones.
+    for t, evs in sorted(old.items(), key=lambda kv: (not any(e["datasource"] in HOURS_SIGNALS for e in kv[1]), kv[0])):
+        counts = known.get(_iso(t))
+        if counts is None:
+            try:
+                if clock() - started > GAP_DEADLINE_S:
+                    raise TimeoutError("start-check time used up")
+                q = urllib.parse.urlencode({"from": t, "until": t + BURST_BIN_S, "entityType": "country",
+                                            "limit": IODA_LIMIT})
+                data = fetch(f"{ioda.API}/outages/events?{q}").get("data")
+                if not isinstance(data, list) or len(data) >= IODA_LIMIT:
+                    raise ValueError("no complete data list")
+                seen: dict[str, set] = {}
+                for ev in data + evs:
+                    if ev.get("datasource") in EPISODE_SIGNALS and _bin(ev) == t:
+                        seen.setdefault(ev["datasource"], set()).add(str(ev.get("location")))
+                counts = {ds: len(v) for ds, v in sorted(seen.items())}
+            except Exception:  # noqa: BLE001 - counted as unread, and tried again next run
+                unread += len(evs)
+                continue
+        bins[_iso(t)] = counts
+        for ev in evs:
+            if counts.get(ev["datasource"], 0) >= BURST_COUNTRIES:
+                left_out.append({"country": str(ev.get("location")).split("/", 1)[-1].upper(),
+                                 "datasource": ev["datasource"], "start": _iso(int(float(ev["start"])))})
+            else:
+                kept.append(ev)
+    return kept, {"ioda_start_bins": dict(sorted(bins.items())), "ioda_starts_unread": unread,
+                  "ioda_old_burst_events_left_out": sorted(left_out, key=lambda n: (n["start"], n["country"]))}
 
 
 def _event_key(ev: dict) -> str:
@@ -294,7 +357,8 @@ def carried_ioda(previous: dict | None, first_day: str) -> tuple[dict, dict] | N
         for day, r in ((c or {}).get("days") or {}).items():
             if day >= first_day and isinstance(r, dict) and any(k in r for k in IODA_FIELDS):
                 out.setdefault(cc, {})[day] = {k: r[k] for k in IODA_FIELDS if k in r}
-    info = {"gap_notes": {k: v for k, v in (previous.get("notes") or {}).items() if k.startswith("ioda_gap_")},
+    info = {"gap_notes": {k: v for k, v in (previous.get("notes") or {}).items() 
+                          if k.startswith(("ioda_gap_", "ioda_start", "ioda_old_burst"))},
             "generated_at": previous.get("generated_at"), "through_day": previous.get("today"),
             "bursts_left_out": (previous.get("notes") or {}).get("ioda_bursts_left_out") or []}
     return out, info
@@ -665,17 +729,22 @@ def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_g
         lo, until = int(first_dt.timestamp()), int(now.timestamp())
         while lo < until:
             hi = min(lo + IODA_CHUNK_DAYS * 86400, until)
-            q = urllib.parse.urlencode({"from": lo, "until": hi, "entityType": "country", "limit": IODA_LIMIT})
+            # Every window reaches back to the same moment, so an event is in all of them or in none.
+            back = lo - int(first_dt.timestamp()) + LOOKBACK_DAYS * 86400
+            q = urllib.parse.urlencode({"from": lo, "until": hi, "entityType": "country", "limit": IODA_LIMIT,
+                                        "extendWindow": back})
             payload = ioda_fetch(f"{ioda.API}/outages/events?{q}")
             data = payload.get("data") if isinstance(payload, dict) else None
             if not isinstance(data, list):
                 raise ValueError("IODA outages/events: no data list in the response")
             if len(data) >= IODA_LIMIT:
                 raise ValueError(f"IODA returned a full page ({IODA_LIMIT} events): the series may be cut short")
-            for ev in data:  # an event that spans two windows comes back in both: keep it once
-                key = ((ev.get("location"), ev.get("datasource"), ev.get("start"), ev.get("duration"))
-                       if isinstance(ev, dict) else (id(ev),))
-                merged.setdefault(key, ev)
+            for ev in data:  # an event that spans two windows comes back in both, cut at each end: keep the longest
+                if not isinstance(ev, dict):
+                    continue
+                key = (ev.get("location"), ev.get("datasource"), ev.get("start"))
+                if key not in merged or (ev.get("duration") or 0) > (merged[key].get("duration") or 0):
+                    merged[key] = ev
             lo = hi
         ioda_events = list(merged.values())
     except Exception as exc:  # noqa: BLE001 - listed, and the series says IODA was not read
@@ -711,19 +780,25 @@ def fetch(now: datetime | None = None, days: int = DAYS, ioda_fetch=ioda._slow_g
                 last_doc = previous()
             except Exception:  # noqa: BLE001 - every long event is then read again
                 pass
+        ioda_events, start_notes = drop_old_burst_events(ioda_events, ioda_fetch.once, int(first_dt.timestamp()),
+                                                         last_doc, started=started)
         ioda_events, gap_notes = drop_gap_events(ioda_events, ioda_fetch.once, int(now.timestamp()), last_doc,
                                                  started=started)
+        gap_notes.update(start_notes)
     return (build(ioda_events, radar_out, radar_anom, now, problems, days, netblocks_posts, satcom_daily, ioda_carry,
                   gap_notes), problems)
 
 
 def settled_rows(doc: dict, now: datetime | None = None) -> list[dict]:
     """One archive row per country and settled day (older than SETTLE_DAYS), for history/trends-days.jsonl. Only
-    days whose sources were all read are archived, so a failed read never writes a false zero."""
+    days whose sources were all read are archived, so a failed read never writes a false zero, and none while an event
+    that began before the series is still unchecked, so no day is saved without its hours."""
     if not isinstance(doc, dict) or doc.get("format") != FORMAT or doc.get("mode") != "live":
         return []
     read = doc.get("read") or {}
     if not all(read.get(k) for k in ("ioda", "radar_outages", "radar_anomalies", "netblocks")) or doc.get("ioda_carried"):
+        return []
+    if (doc.get("notes") or {}).get("ioda_starts_unread"):
         return []
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     cutoff = (_midnight(now) - timedelta(days=SETTLE_DAYS)).strftime("%Y-%m-%d")
