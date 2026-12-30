@@ -122,6 +122,25 @@ class CollectionBursts(unittest.TestCase):
         self.assertEqual(out["FM"]["burst"]["end"], "2026-12-15T14:00:00Z")
         self.assertEqual(stats["bursts"], [])  # it began before this run's window, so it is not listed again
 
+    def test_a_burst_that_stays_open_holds_a_country_for_six_hours_at_most(self):
+        """57 countries' BGP events from 22 Dec 2026 02:45 UTC were still open on 30 Dec."""
+        t0 = ts("2026-12-22 02:45")
+        drops = {("FM", "bgp"): [(t0, t0 + 9 * 86400, 40.0)], ("AD", "bgp"): [(t0, t0 + 3600, 40.0)]}
+
+        def at(now):
+            return run([event(cc, "bgp", t0, now) for cc in OTHERS] + [event("FM", "bgp", t0, now, 900.0)], drops, now)[0]
+        self.assertEqual(at(t0 + 5 * 3600), {})
+        self.assertEqual(at(t0 + 6 * 3600 + 1200), {})
+        out = at(ts("2026-12-30 11:38"))
+        self.assertEqual((list(out), out["FM"]["indicator_id"]), (["FM"], "BO-IND-1"))  # the others are at their usual level
+        # A fresh outage elsewhere is measured before the burst's flags, whatever their scores.
+        now = ts("2026-12-30 11:38")
+        evs = [event(cc, "bgp", t0, now, 9e4) for cc in OTHERS] + [event("ZW", "ping-slash24", now - 7200, now, 10.0),
+                                                                  event("ZW", "bgp", now - 7200, now, 10.0)]
+        fresh = {("ZW", ds): [(now - 7200, now, 60.0)] for ds in ("bgp", "ping-slash24")}
+        self.assertEqual(list(run(evs, fresh, now)[0]), ["ZW"])
+        self.assertIn("measured only from 08:45 UTC on 22 Dec, six hours after the burst began", out["FM"]["summary"])
+
     def test_a_short_tail_after_a_burst_is_not_an_outage(self):
         t0 = ts("2026-12-15 13:00")
         evs = [event(cc, "bgp", t0, t0 + 3600) for cc in OTHERS] + [event("FM", "bgp", t0, t0 + 3600 + 1500)]

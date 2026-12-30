@@ -162,7 +162,7 @@
           a measurement fault. When Cloudflare Radar or NetBlocks reports the same country within 24 hours, the item
           takes no side, because a power failure looks the same. When IODA lists events on one signal in 20 or more
           countries within one half hour, that is a fault in the collection: it is listed once, and an event that
-          outlasts it by 30 minutes is measured again from its end. For each
+          outlasts it by 30 minutes is measured again from its end, or from six hours after it began if it stays open. For each
           <code>BO-IND-1</code> outage Blackout reads OONI in that country for the outage's own hours, against the same
           hours of the 5 days before (at least 10 measurements there): when blocking reaches <code>BO-IND-3</code>'s line in those hours and at least
           doubles, the item supports a shutdown (<code>BO-H-1A</code>), still with no probability until Verdict has

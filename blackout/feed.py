@@ -84,7 +84,7 @@ def _burst_feature(b: dict, generated: str, valid_until: str, status: str) -> di
     end = (f"Half of those events had ended by {_hm(b['end'])}. An event that lasted at least 30 minutes longer is "
            "measured again from then on, and is published as an outage when it still meets the rule." if b.get("end") else
            "The burst was still open at this run, so no outage is published from it yet. Each event is measured again "
-           "after it ends.")
+           "after it ends, or six hours after it began.")
     props = {
         "contract": CONTRACT,
         "id": f"blackout:burst:{ds}:{start[:13]}",

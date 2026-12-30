@@ -83,6 +83,8 @@ WORKERS = 8               # incidents read at once
 BURST_BIN_S = 1800
 BURST_COUNTRIES = 20
 BURST_KEEP_S = 30 * 86400  # a burst is remembered this long, for an event still open after the others closed
+BURST_HOLD_S = 6 * 3600    # the longest a burst holds a country back: some of its flags stay open for days (57 countries'
+                           # BGP events from 22 Dec 2026 02:45 UTC were still open on 30 Dec)
 PEAK_KEEP_S = 3 * 86400    # an incident that met BO-IND-1 is remembered this long after a run last measured it
 CORE = ("bgp", "ping-slash24")  # BO-IND-1's signals
 DEADLINE_S = 260          # no signals read starts after this, nor waits past it (collector budget 300 s)
@@ -149,7 +151,8 @@ def _hm(iso: str) -> str:
 
 def _burst_text(b: dict) -> str:
     return (f" It began in a collection burst: IODA listed {LABELS[b['datasource']]} events in {b['countries']} countries "
-            f"in the same half hour. The drop is measured only from {_hm(b['end'])}, after the burst had ended.")
+            f"in the same half hour. The drop is measured only from {_hm(b['end'])}, "
+            + ("six hours after the burst began, as many of its events stay open." if b.get("open") else "after the burst had ended."))
 
 
 def normalize_ioda_events(raw_events: list[dict]) -> list[dict]:
@@ -374,19 +377,19 @@ def _unburst(g: dict, now: int) -> dict | None:
 
     When BGP or active probing also has an event of its own there, the incident is that event's and starts with it
     (Paraguay's outage of 9 Dec 2026 began 90 minutes before a BGP burst). Otherwise it is held while the burst is
-    open, and an event that outlasts the burst by BO-IND-1's 30 minutes is measured from the burst's end."""
+    open, for BURST_HOLD_S at most, and an event that outlasts that by BO-IND-1's 30 minutes is measured from there."""
     in_burst = [e for e in g["events"] if e.get("burst")]
     if not in_burst:
         return g
     own = [e for e in g["events"] if not e.get("burst")]
     if any(e["datasource"] in CORE for e in own):
         return {**g, "start": min(e["start"] for e in own)}
-    if any(e["burst"]["end"] is None for e in in_burst):
+    def held_to(b: dict) -> int:
+        return min(b["end"] or now, b["start"] + BURST_HOLD_S)
+    last = max((e["burst"] for e in in_burst), key=held_to)
+    if min(g["end"], now) - held_to(last) < IND1_MIN_MINUTES * 60:
         return None
-    last = max((e["burst"] for e in in_burst), key=lambda b: b["end"])
-    if min(g["end"], now) - last["end"] < IND1_MIN_MINUTES * 60:
-        return None
-    return {**g, "since": last["end"], "burst": last}
+    return {**g, "since": held_to(last), "burst": last}
 
 
 PEAK_FIELDS = (*SIGNALS.values(), "baseline_zscore", "coverage", "low_count", "duration_minutes")
@@ -500,7 +503,8 @@ def _measure(cc: str, g: dict, end: int, fetch, stats: dict) -> dict | None:
     if g.get("since"):
         rec["measured_minutes"] = (end - g["since"]) // 60
         rec["burst"] = {"datasource": g["burst"]["datasource"], "countries": len(g["burst"]["countries"]),
-                        "start": _iso(g["burst"]["start"]), "end": _iso(g["burst"]["end"])}
+                        "start": _iso(g["burst"]["start"]), "end": _iso(g["since"]),
+                        "open": g["burst"]["end"] is None or g["since"] < g["burst"]["end"]}
     best, best_ds = None, None
     sq = urllib.parse.urlencode({"from": g["start"] - BASELINE_DAYS * 86400, "until": end, "maxPoints": 600})
     try:
@@ -609,7 +613,9 @@ def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=None, now: i
              "bursts": [{"datasource": b["datasource"], "start": _iso(b["start"]),
                          "end": None if b["end"] is None else _iso(b["end"]), "countries": b["countries"]}
                         for _, b in sorted(known.items()) if b["start"] >= frm]}
-    ranked = sorted(((cc, c) for cc, c in by_cc.items() if c["incidents"]), key=lambda kv: -kv[1]["score"])[:max_countries]
+    ranked = sorted(((cc, c) for cc, c in by_cc.items() if c["incidents"]), 
+                    # a country with an event of its own first, so a burst's long-open flags never crowd it out
+                    key=lambda kv: (all(g.get("burst") for g in kv[1]["incidents"]), -kv[1]["score"]))[:max_countries]
     work = []  # (country, incident), countries by IODA score, each country's incidents by theirs
     for cc, c in ranked:
         work += [(cc, g) for g in sorted(c["incidents"], key=lambda g: -g["score"])[:MAX_INCIDENTS]]
