@@ -288,7 +288,10 @@ class TestTrends(unittest.TestCase):
                 raise OSError("not recorded")
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
             lo, hi = int(qs["from"][0]), int(qs["until"][0])
-            windows.append((lo, hi))
+            if hi - lo > trends.BURST_BIN_S:   # not the half hours an older event began in
+                windows.append((lo, hi))
+                # every window reaches back to the same moment, LOOKBACK_DAYS before the first day
+                self.assertEqual(lo - int(qs["extendWindow"][0]), windows[0][0] - trends.LOOKBACK_DAYS * 86400)
             if hi - lo > 28 * 86400:
                 raise urllib.error.HTTPError(url, 400, "Bad Request", {}, None)
             return ioda_fetch(url)
@@ -336,6 +339,94 @@ class TestTrends(unittest.TestCase):
             (tmp / "data" / "snapshot.json").write_text(json.dumps({**seed, "mode": "live"}), encoding="utf-8")
             files = blackout_cli.build_site(tmp)
             self.assertEqual(json.loads(files[f"data/{trends.NAME}"])["through"], "2026-11-19")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestLongEvents(unittest.TestCase):
+    """IODA lists an event only when it began within `extendWindow` (default 14 days) before `from`, and cuts it at
+    `until`. Shapes as IODA gives them; the events themselves are made up."""
+    NOW = datetime(2026, 12, 30, 6, 0, tzinfo=timezone.utc)
+
+    @staticmethod
+    def ts(*a):
+        return int(datetime(*a, tzinfo=timezone.utc).timestamp())
+
+    def ioda(self, events, fail_bins=False, log=None):
+        def fetch(url):
+            if "/signals/" in url:
+                raise OSError("not recorded")
+            q = {k: int(v[0]) for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(url).query).items()
+                 if v[0].isdigit()}
+            lo, hi, back = q["from"], q["until"], q.get("extendWindow", 14 * 86400)
+            if hi - lo == trends.BURST_BIN_S:
+                if log is not None:
+                    log.append(lo)
+                if fail_bins:
+                    raise OSError("ioda down")
+            return {"data": [{"location": f"country/{cc}", "datasource": ds, "start": s, "score": 10.0,
+                              "duration": min(e, hi) - s}
+                             for cc, ds, s, e in events if s >= lo - back and s < hi and e > lo]}
+        return fetch
+
+    def run_doc(self, events, previous=None, **kw):
+        return trends.fetch(self.NOW, ioda_fetch=self.ioda(events, **kw), radar_fetch=radar_fetch,
+                            netblocks_posts=[], previous=previous, ioda_pause=(0.0, 0.0))[0]
+
+    def test_an_event_open_for_weeks_keeps_its_hours_in_the_newest_days(self):
+        end = self.ts(2026, 12, 30, 6)
+        doc = self.run_doc([("MK", "ping-slash24", self.ts(2026, 11, 26, 12), end),
+                            ("BM", "bgp", self.ts(2026, 9, 17), end)])
+        mk, bm = doc["countries"]["MK"], doc["countries"]["BM"]
+        self.assertEqual(mk["windows"]["7"]["current"]["hours"], 168.0)
+        self.assertEqual(mk["windows"]["7"]["previous"]["hours"], 168.0)
+        self.assertEqual(sum(r["episodes"] for r in mk["days"].values()), 1)
+        self.assertEqual(bm["standing"][0]["last"], "2026-12-30")
+        self.assertEqual(bm["windows"]["30"]["current"]["standing_hours"], 720.0)
+
+    def test_an_event_older_than_the_look_back_is_in_no_window(self):
+        doc = self.run_doc([("PM", "ping-slash24", self.ts(2026, 4, 25), self.ts(2026, 12, 30, 6))])
+        self.assertNotIn("PM", doc["countries"])
+
+    def test_an_old_event_from_a_burst_is_left_out(self):
+        s, end = self.ts(2026, 10, 18), self.ts(2026, 12, 30, 6)
+        burst = [(f"{a}{b}", "ping-slash24", s, s + 1800) for a in "ABCDE" for b in "VWXYZ"]
+        events = burst + [("GU", "ping-slash24", s, end), ("BM", "bgp", self.ts(2026, 9, 17), end)]
+        doc = self.run_doc(events)
+        self.assertNotIn("GU", doc["countries"])
+        self.assertIn("BM", doc["countries"])
+        self.assertEqual([n["country"] for n in doc["notes"]["ioda_old_burst_events_left_out"]], ["GU"])
+        self.assertTrue(trends.settled_rows(doc, self.NOW))
+        log = []   # a half hour already read is not read again
+        again = self.run_doc(events, previous=lambda: doc, log=log)
+        self.assertEqual(log, [])
+        self.assertEqual(again["totals"], doc["totals"])
+
+    def test_no_day_is_archived_while_an_old_start_is_unread(self):
+        doc = self.run_doc([("BM", "bgp", self.ts(2026, 9, 17), self.ts(2026, 12, 30, 6))], fail_bins=True)
+        self.assertEqual(doc["notes"]["ioda_starts_unread"], 1)
+        self.assertNotIn("BM", doc["countries"])
+        self.assertEqual(trends.settled_rows(doc, self.NOW), [])
+
+    def test_a_corrected_day_is_appended_and_replaces_the_day_in_the_digest(self):
+        from blackout import quarters
+        end = self.ts(2026, 12, 30, 6)
+        tg = ("TG", "bgp", self.ts(2026, 12, 14, 3), self.ts(2026, 12, 14, 5))
+        gone = ("AA", "bgp", self.ts(2026, 12, 14, 3), self.ts(2026, 12, 14, 5))
+        short = self.run_doc([tg, gone])
+        right = self.run_doc([tg, ("MK", "ping-slash24", self.ts(2026, 11, 26, 12), end)])
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            archive.archive_trends(tmp, short, self.NOW)
+            path = tmp / archive.TRENDS_FILE
+            before = path.read_bytes()
+            self.assertEqual(archive.archive_trends(tmp, right, self.NOW), 0)
+            self.assertGreater(archive.correct_trends(tmp, right, "2026-12-13", self.NOW), 0)
+            self.assertTrue(path.read_bytes().startswith(before))
+            self.assertEqual(archive.correct_trends(tmp, right, "2026-12-13", self.NOW), 0)
+            q4 = quarters.build(archive.read_rows(path))["quarters"][0]
+            hours = {c["cc"]: c["hours"] for c in q4["countries"] if c["hours"]}
+            self.assertEqual(hours, {"MK": 14 * 24.0, "TG": 2.0})   # 13 to 26 Dec; the vanished AA is gone
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
