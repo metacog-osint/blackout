@@ -257,8 +257,8 @@ def _gap_check(ev: dict, fetch, now: int) -> dict | None:
     baseline, current = statistics.median(base), statistics.median(cur)
     if baseline < ioda.MIN_BASELINE[ds] or current < baseline * (1 - ioda.MIN_DROP_PCT / 100.0):
         return None
-    return {"country": cc, "datasource": ds, "start": _iso(start), "gap_from": _iso(gap[0]), "gap_to": _iso(gap[1]),
-            "baseline": round(baseline, 1), "current": round(current, 1)}
+    return {"country": cc, "name": ioda.resolve_country(cc)[0], "datasource": ds, "start": _iso(start),
+            "gap_from": _iso(gap[0]), "gap_to": _iso(gap[1]), "baseline": round(baseline, 1), "current": round(current, 1)}
 
 
 def drop_gap_events(events: list[dict], fetch, now: int, previous: dict | None = None,
@@ -337,7 +337,7 @@ def _low_days(ev: dict, fetch, now: int, prior: dict | None) -> dict:
     ioda.MIN_DROP_PCT or more under it. `prior` (the last run's note) saves reading the days before its last one."""
     cc, start = str(ev["location"]).split("/", 1)[1].upper(), int(float(ev["start"]))
     end = min(start + int(float(ev.get("duration") or 0)), now)
-    note = {"country": cc, "start": _iso(start), "event": _event_key(ev)}
+    note = {"country": cc, "name": ioda.resolve_country(cc)[0], "start": _iso(start), "event": _event_key(ev)}
     if prior is not None:
         if prior.get("baseline") is None or _epoch(prior["read_to"]) >= end:
             return prior

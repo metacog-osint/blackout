@@ -73,7 +73,8 @@ class LongProbing(unittest.TestCase):
         self.assertEqual({cc: n["last_low_day"] for cc, n in notes.items()},
                          {"GU": "2026-10-19", "MK": "2026-11-26", "PF": "2026-12-03", "PY": "2026-12-12",
                           "TN": "2026-12-22"})
-        self.assertEqual({cc for cc, n in notes.items() if n["counted_to"]}, {"GU", "MK", "PF"})
+        self.assertEqual({cc: n["name"] for cc, n in notes.items() if n["counted_to"]},
+                         {"GU": "Guam", "MK": "North Macedonia", "PF": "French Polynesia"})
         self.assertEqual(unread, 0)
         self.assertEqual(set(asked), set(RECORDED))   # the addresses the recorder read, none over 27 days
 
