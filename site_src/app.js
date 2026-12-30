@@ -773,26 +773,47 @@ function isDataNote(p) {
   return DATA_NOTES.some(([s, text]) => src === s && err.includes(text));
 }
 
+// What each collector reads, in plain words, by the first part of its problem's source ("odin:odin-county" is "odin").
+const SOURCE_NAMES = {
+  ioda: "IODA (country outages)", "ioda-asn": "IODA (watched networks)", "ioda-region": "IODA (regions)", ooni: "OONI (censorship)",
+  "ooni-findings": "OONI's published findings", radar: "Cloudflare Radar", iaea: "the IAEA (Zaporizhzhya plant)",
+  stop: "Access Now's shutdown list", odin: "ODIN (US power outages by county)", blackmarble: "NASA Black Marble (night lights)",
+  eia: "the EIA (US electricity demand)", faa: "the FAA (ground stops)", bluesky: "Bluesky", gdelt: "GDELT (news headlines)",
+  netblocks: "NetBlocks", satcom: "satellite network traffic", status: "a provider's status page", tips: "the other programs' tips",
+  citizenlab: "Citizen Lab's test lists", trends: "the daily series on the Trends tab",
+};
+const MAIN_SOURCES = [["ioda", "IODA"], ["ooni", "OONI"], ["radar", "Cloudflare Radar"]];
+const listWords = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+// Which sources to name after a run: `main` when IODA, OONI or Cloudflare Radar failed whole (the red notice), and
+// `other` for everything else that was not read, or only partly read (a grey line beside the time stamp).
+function sourceNotes(snap) {
+  const unread = unreadSources(snap);
+  const main = MAIN_SOURCES.filter(([k]) => unread[k]);
+  const heads = ((snap.collection && snap.collection.problems) || []).filter((p) => !isDataNote(p))
+    .map((p) => String(p.source || "").split(":")[0]).filter((k) => !main.some(([m]) => m === k));
+  return { main: main.map(([, name]) => name), other: [...new Set(heads)].map((k) => SOURCE_NAMES[k] || k || "a source without a name") };
+}
+
 function renderBanner() {
   const snap = S.snap;
   const b = $("mode-banner");
-  const problems = ((snap.collection && snap.collection.problems) || []).filter((p) => !isDataNote(p));
+  const { main, other } = snap.mode === "live" ? sourceNotes(snap) : { main: [], other: [] };
   b.replaceChildren();
   b.className = "mode-banner";
   if (snap.mode !== "live") {
     b.append(h("strong", {}, "Test data. "), "Everything on this page comes from made-up seed records used to check the pipeline (feed status ",
       h("code", {}, "test"), "). None of it is an observation.");
     b.hidden = false;
-  } else if (problems.length) {
-    const srcs = [...new Set(problems.map((p) => String(p.source || "unknown").split(":")[0]))];
+  } else if (main.length) {
     b.classList.add("problems");
-    b.append(h("strong", {}, "Incomplete collection. "), `${plural(problems.length, "problem")} reading ${srcs.join(", ")}; missing data is left out, not filled in. Details in the `,
+    b.append(h("strong", {}, "Incomplete collection. "), `${listWords(main)} could not be read in this run. What ${main.length === 1 ? "it" : "they"} would show is unknown, not zero, and nothing is filled in from another source. Details are in the `,
       h("a", { href: "data/snapshot.json" }, "snapshot JSON"), ".");
     b.hidden = false;
   } else {
     b.hidden = true;
   }
-  $("as-of").replaceChildren("Data as of ", timeEl(snap.generated_at), `; ${NEXT_RUN}.`);
+  $("as-of").replaceChildren("Data as of ", timeEl(snap.generated_at), `; ${NEXT_RUN}.`,
+    ...(other.length ? [` Not read, or only partly read, in this run: ${listWords(other)}.`] : []));
 }
 
 // The telescope-side event counts once. The darknet-only dips that feed.py folds into one note are one change, not
@@ -818,18 +839,19 @@ function renderTiles(m) {
   const drops = m.watch.filter((w) => w.indicator_id === "BO-IND-6").length;
   const ind1 = m.outages.filter((o) => o.indicator_id === "BO-IND-1").length;
   const outs = outageSplit(m.outages, telescope()).count;
-  const powerN = laneFeats("power").filter((x) => x.p.tier !== "routine").length;
-  // The ZNPP on a single line is a standing state, not news, so only a new loss marks the tile: a US balancing
-  // authority, state or city, or the plant without off-site power.
-  const powerHot = laneFeats("power").some((x) => x.key !== "znpp") || /without off-site power/.test((feat("blackout:znpp-power:") || {}).title || "");
+  // The plant has a tile of its own, in words, because its state is not a count. The Power figure counts the rest.
+  const powerN = laneFeats("power").filter((x) => x.p.tier !== "routine" && x.key !== "znpp").length;
+  const plant = plantState(S.snap);
   const routingN = laneFeats("routing").length;
-  const tile = (href, k, v, note, hot) => ({ href, k, v, note, hot });
+  const tile = (href, k, v, note, hot, say) => ({ href, k, v, note, hot, say });
   const all = [
     tile("#outages", "Outages (IODA)", outs, m.unread.ioda ? "not read" : outs ? `${ind1} at BO-IND-1, ${outs - ind1} single-source` : "none at an indicator", ind1 > 0),
     tile(judged ? "#" + firstJudgmentKey() : "#method", "Judgments", judged, m.unread.ioda && !judged ? "not read" : "cable-corridor outages", judged > 0),
     tile("#censorship", "Censorship (OONI)", m.ooni.length, m.unread.ooni ? "not read" : "countries at or above 15%"),
     tile("#radar", "Cloudflare Radar", m.annotations.length + m.anomalies.length, m.unread.radar ? "not read" : `${m.annotations.length} outages, ${m.anomalies.length} anomalies`),
-    tile("#power", "Power", powerN, powerNote(m), powerHot),
+    tile("#power/znpp", "Zaporizhzhya nuclear plant", plant && PLANT_SHORT[plant.state] ? PLANT_SHORT[plant.state] : 0,
+      plant ? plantNote(plant) : "not read", Boolean(plant && plant.state === "none" && plant.current), true),
+    tile("#power", powerLabel(m), powerN, powerNote(m), powerN > 0),
     tile("#routing", "Routing (BGP)", routingN, m.bgp ? `${fmt(m.bgp.counts.hijacks)} hijacks, ${fmt(m.bgp.counts.leaks)} leaks in 72 h; widely seen listed` : "not read", false),
     tile("#cables", "Cable corridor alerts", m.alerts.length, m.unread.ioda ? "not read" : `of ${m.corridors.length} corridors watched`, m.alerts.length > 0),
     tile("#providers", "Provider incidents", m.incidents.length, m.quietIncidents.length
@@ -842,12 +864,13 @@ function renderTiles(m) {
       m.publicSurges.some((x) => x.b && x.g))];
   // A tile with something in it stays a tile; the zeros fold into one "Quiet now" line. A lane that wasn't read is
   // never called quiet: it is named after that, as not read.
-  const busy = all.filter((t) => t.v > 0 || t.hot);
-  const rest = all.filter((t) => !(t.v > 0 || t.hot));
+  const says = (t) => typeof t.v === "string" || t.v > 0;
+  const busy = all.filter(says);
+  const rest = all.filter((t) => !says(t));
   const quiet = rest.filter((t) => t.note !== "not read");
   const notRead = rest.filter((t) => t.note === "not read");
   const links = (list) => joinNodes(list.map((t) => h("a", { href: t.href }, t.k)), ", ");
-  $("tiles").replaceChildren(...busy.map((t) => h("a", { class: "tile" + (t.hot ? " hot" : ""), href: t.href },
+  $("tiles").replaceChildren(...busy.map((t) => h("a", { class: "tile" + (t.hot ? " hot" : "") + (t.say ? " say" : ""), href: t.href },
     h("span", { class: "k" }, t.k), h("span", { class: "v" }, String(t.v)), t.note ? h("span", { class: "n" }, t.note) : null)));
   $("tiles").hidden = !busy.length;
   const q = $("quiet");
@@ -897,10 +920,30 @@ function renderReading(m, judged) {
     gap);
 }
 
+// The Zaporizhzhya plant's off-site power as the IAEA last stated it: the state, the update that gives it, whether that
+// is the newest update read (`current`), and whether the IAEA was read in this run. Null when nothing was ever read.
+function plantState(snap) {
+  const z = snap.znpp || snap.znpp_last_good;
+  if (!z) return null;
+  const s = z.stated_in || (z.state !== "not_stated" ? z : null);
+  return { state: s ? s.state : "not_stated", number: (s || z).number, date: (s || z).date, newest: z.number, newestDate: z.date,
+    current: Boolean(snap.znpp) && (!z.stated_in) && Boolean(s), read: Boolean(snap.znpp) };
+}
+const PLANT_SHORT = { none: "No off-site power", single: "On one power line", not_stated: "Not stated" };
+// Which update gives the state, its date, and what the newest one says. Every state shown carries its date.
+function plantNote(p, h1 = day) {
+  const from = p.state === "not_stated" ? ["None of the IAEA updates read states it. The newest is Update ", String(p.number), " of ", h1(p.date), "."]
+    : ["IAEA Update ", String(p.number), " of ", h1(p.date), " states this.",
+      ...(p.newest !== p.number ? [" The newest, Update ", String(p.newest), " of ", h1(p.newestDate), ", does not state it."] : [])];
+  return p.read ? from : [...from, " The IAEA was not read in this run."];
+}
+// The Power figure's label names what was read, so an unread source (ODIN) is never part of a "quiet" Power.
+function powerLabel(m) {
+  const read = [m.eia ? "US demand" : null, m.odin ? "US outages" : null, m.night ? "city lights" : null].filter(Boolean);
+  return read.length ? `Power (${read.join(", ")})` : "Power";
+}
 function powerNote(m) {
-  const z = m.znpp && (m.znpp.stated_in || (m.znpp.state !== "not_stated" ? m.znpp : null));
-  return joinNodes([z ? `ZNPP ${{ none: "without off-site power", single: "on one line" }[z.state] || z.state}` : null,
-    m.eia ? `${m.eia.notable.length} US BAs under forecast` : null,
+  return joinNodes([m.eia ? `${m.eia.notable.length} US BAs under forecast` : null,
     m.odin ? `${m.odin.notable_states.length} states over 50,000 out` : null,
     m.night ? `${(m.night.darker || []).length} cities darker` : null], "; ").join("") || "not read";
 }
@@ -938,8 +981,10 @@ function renderNow(m) {
     add("#providers", "Providers", `${m.incidents.length} open incident${m.incidents.length === 1 ? "" : "s"} on providers' own status pages`,
       Object.entries(by).map(([k, v]) => `${k} ${v}`).join(", "));
   }
-  for (const { p, key } of laneFeats("power").filter((x) => x.p.tier !== "routine")) {
-    const k = key === "znpp" ? "Nuclear site" : key.startsWith("eia-") ? "US grid" : key.startsWith("us-") ? "US outages" : "Night lights";
+  const plant = plantState(S.snap);
+  if (plant && plant.state !== "not_stated") add("#power/znpp", "Nuclear site", `Zaporizhzhya plant: ${ZNPP_STATE[plant.state]}`, plantNote(plant));
+  for (const { p, key } of laneFeats("power").filter((x) => x.p.tier !== "routine" && x.key !== "znpp")) {
+    const k = key.startsWith("eia-") ? "US grid" : key.startsWith("us-") ? "US outages" : "Night lights";
     add(`#power/${key}`, k, p.title, p.status_class === "reported" && !key.startsWith("night-") && !key.startsWith("eia-") ? "as the source reports it" : "Blackout's measurement");
   }
   const rt = laneFeats("routing");
@@ -1181,7 +1226,7 @@ function renderCables(m) {
   const alertBy = Object.fromEntries(m.alerts.map((a) => [a.corridor_id, a]));
   $("corridor-register").replaceChildren(...m.corridors.map((c) => corridorCard(c, alertBy[c.id])));
   $("tips-list").replaceChildren(...(m.tips.length ? m.tips.map(tipRow) : [emptyNote(
-    "No tip from the other programs in this run. Elements' earthquakes and volcanoes near a corridor appear here as Elements publishes them; Wake's AIS loitering and anchor-drag tips will once Wake is live; Vigil's attacks on telecom carriers when it reports one. ",
+    "No tip from the other programs in this run. Three kinds appear here when their program publishes one: earthquakes and volcanoes near a corridor from Elements, ships that went dark or slowed almost to a stop near a subsea line from Wake, and attacks on telecom carriers from Vigil. ",
     NEXT_RUN, ".")]));
 }
 

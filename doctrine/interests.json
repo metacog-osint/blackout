@@ -26,9 +26,10 @@
     },
     {
       "id": "BO-INT-2",
-      "about": "Vessel loitering, anchor-drag signatures, or AIS dark gaps over submarine cable corridors that corroborate physical cable faults.",
+      "about": "Vessel loitering, anchor-drag signatures, or AIS dark gaps over submarine cable corridors that corroborate physical cable faults. Matched on the titles of Wake's AIS gaps and slow spells; its ship counts at straits and ports are not wanted here.",
       "programs": ["wake"],
       "tiers": ["anomaly", "warning"],
+      "title_any": ["AIS gap", "under 1 kn"],
       "indicator_id": "BO-IND-5"
     },
     {

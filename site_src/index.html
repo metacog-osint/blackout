@@ -382,10 +382,13 @@
 
     <section class="card" aria-labelledby="tips-h">
       <h2 id="tips-h" class="card-h">Suite tips</h2>
-      <p class="one">Earthquakes and volcanoes from Elements, AIS loitering from Wake, and attacks on telecom carriers from Vigil.</p>
+      <p class="one">Earthquakes and volcanoes from Elements, ships that went dark or slowed near a subsea line from Wake, and attacks on telecom carriers from Vigil.</p>
       <details class="how"><summary>How this is measured</summary>
-        <p>Interests <code>BO-INT-1</code> (earthquakes, volcanoes), <code>BO-INT-2</code> (AIS loitering or anchor
-          drag; Wake is not live yet) and <code>BO-INT-3</code> (attacks on telecom carriers). A tip counts toward a
+        <p>Interests <code>BO-INT-1</code> (earthquakes, volcanoes), <code>BO-INT-2</code> (ships near subsea lines)
+          and <code>BO-INT-3</code> (attacks on telecom carriers). From Wake, Blackout reads two kinds of
+          item: a gap of an hour or more in a ship's AIS signal, and a ship under 1 knot for an hour or more, each
+          within 2 km of a subsea line. Wake measures both only in the northern Baltic, so no other corridor gets a
+          tip from it. Wake's ship counts at straits and ports are not read here. A tip counts toward a
           cable-fault call (<code>BO-IND-5</code>) only when its own coordinates fall within 50 km of a corridor
           point; tips naming an outage country are shown as context and do not change any likelihood.</p>
       </details>
@@ -451,7 +454,7 @@
           DNS (1.1.1.1 included), WARP or data centres, or rated major or critical. Viasat's page covers only its mobile
           satellite services (IP transport by region and push-to-talk). Akamai, Zoom, GitHub and Viasat are read from
           their 25-item incident history feeds, so an incident older than those would be missed; Akamai's security
-          advisories are left out. Apple's items give the affected services, type and times only; Apple's own wording
+          advisories, and any Akamai notice whose title names a CVE, are left out. Apple's items give the affected services, type and times only; Apple's own wording
           is on its page.</p>
       </details>
       <div id="provider-concurrency" class="rows" data-tic-fold></div>
@@ -603,8 +606,9 @@
         power or physical fault (<code>BO-H-1B</code>) as well as a shutdown. Provider items are the providers' own reports; Blackout never assesses
         their cause. Each item's doctrine detail (confidence, likelihood, competing hypotheses and how to tell them
         apart, National Critical Functions and sources) opens on the item itself.</p>
-      <p>Collected about every 4 hours. A source that fails publishes nothing and is named in an
-        "Incomplete collection" notice; nothing is filled in from another source. Times are stored in UTC and shown
+      <p>Collected about every 4 hours. A source that fails publishes nothing and is named beside
+        the time stamp, or in a red "Incomplete collection" notice when it is IODA, OONI or Cloudflare Radar; nothing
+        is filled in from another source. Times are stored in UTC and shown
         in your time zone (change it with the Time button).</p>
     </section>
 

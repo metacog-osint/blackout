@@ -47,8 +47,9 @@ Blackout read):
              history RSS: one item per incident, its updates newest first, each "<small>Mon D, HH:MM ZONE</small>
              <br><strong>Status</strong>". Open = the newest update's status is not Resolved, Postmortem or
              Completed; an item with a Scheduled, In progress, Verifying or Completed update is a maintenance and
-             is left out; "Customer Security Advisory" items are left out. On 13 Nov 2026 this gave the same two
-             open incidents as the unresolved list on Akamai's own status page. The feed holds the 25 newest
+             is left out; security notices are left out too: "Customer Security Advisory" items, and any item whose
+             title names a CVE. On 13 Nov 2026 this gave the same two open incidents as the unresolved list on
+             Akamai's own status page. The feed holds the 25 newest
              items, so an incident older than those would be missed.
   Slack      slack-status.com/api/v2.0.0/current (status.slack.com 301s there): active_incidents, open unless
              status is resolved or a maintenance status (scheduled, completed, cancelled), per Slack's API docs
@@ -153,7 +154,8 @@ FEEDS = [
      "url": "https://www.akamaistatus.com/history.rss", "page": "https://www.akamaistatus.com/",
      "format": "akamai_rss", "grade": "B2",
      "note": "Read from the incident history RSS (the site's robots.txt disallows its API). Customer Security "
-             "Advisories are left out, and an incident older than the feed's 25 newest items would be missed."},
+             "Advisories, and any notice whose title names a CVE, are left out, and an incident older than the feed's "
+             "25 newest items would be missed."},
     {"id": "slack", "source_id": "slack-status", "provider": "salesforce", "label": "Slack",
      "publisher": "Slack (Salesforce)", "title": "Slack Status API, current incidents",
      "url": "https://slack-status.com/api/v2.0.0/current", "page": "https://slack-status.com/",
@@ -606,25 +608,25 @@ def _sp_update_time(m: re.Match, published: datetime | None) -> datetime | None:
         return None
 
 
-def parse_statuspage_rss(body: bytes, skip_title_prefixes: tuple = ()) -> list[dict]:
+def parse_statuspage_rss(body: bytes, skip_title: re.Pattern | None = None) -> list[dict]:
     """Open incidents from a Statuspage history.rss: the newest update's status is not Resolved, Postmortem or
     Completed. Items with a maintenance status (Scheduled, In progress, Verifying, Completed) are maintenances and
-    are left out, as are titles starting with any of skip_title_prefixes. An item whose updates can't be read is a
+    are left out, as are titles skip_title finds a match in. An item whose updates can't be read is a
     changed shape and is refused."""
-    return [i for i, _ in _sp_rss_incidents(body, skip_title_prefixes, closed=False)]
+    return [i for i, _ in _sp_rss_incidents(body, skip_title, closed=False)]
 
 
-def resolved_statuspage_rss(body: bytes, since: datetime, skip_title_prefixes: tuple = ()) -> list[dict]:
+def resolved_statuspage_rss(body: bytes, since: datetime, skip_title: re.Pattern | None = None) -> list[dict]:
     """Closed incidents of a history.rss that were resolved at or after `since`: the time of the oldest closing
     update, so a later postmortem doesn't move it. An unread time leaves the incident out."""
     out = []
-    for inc, closed_at in _sp_rss_incidents(body, skip_title_prefixes, closed=True):
+    for inc, closed_at in _sp_rss_incidents(body, skip_title, closed=True):
         if _ended(closed_at, since):
             out.append({**inc, "resolved_at": _utc(closed_at)})
     return out
 
 
-def _sp_rss_incidents(body: bytes, skip_title_prefixes: tuple, closed: bool) -> list[tuple[dict, datetime | None]]:
+def _sp_rss_incidents(body: bytes, skip_title: re.Pattern | None, closed: bool) -> list[tuple[dict, datetime | None]]:
     """(incident, when it was first closed) for the open items, or for the closed ones."""
     out = []
     for it in _xml(body).iter("item"):
@@ -638,7 +640,7 @@ def _sp_rss_incidents(body: bytes, skip_title_prefixes: tuple, closed: bool) -> 
             continue
         if (statuses[0] in SP_RSS_CLOSED) != closed:
             continue
-        if any(title.lower().startswith(p) for p in skip_title_prefixes):
+        if skip_title and skip_title.search(title):
             continue
         published = _parse_time(_text(it, "pubDate"))
         times = [_sp_update_time(u, published) for u in ups]
@@ -654,16 +656,19 @@ def _sp_rss_incidents(body: bytes, skip_title_prefixes: tuple, closed: bool) -> 
     return out
 
 
-AKAMAI_SKIP = ("customer security advisory",)
+# Akamai posts security notices to customers as incidents. Most are titled "Customer Security Advisory"; the one of
+# 10 Dec 2026 on Microsoft IIS was not, and stood in the list as an open incident for 19 days. A CVE in the title marks
+# those: a notice about a vulnerability in someone's software, not a fault in Akamai's service.
+AKAMAI_SKIP = re.compile(r"^customer security advisory|\bCVE-\d{4}-\d{4,}", re.I)
 
 
 def parse_akamai_rss(body: bytes) -> list[dict]:
-    """Open Akamai incidents from its history RSS, Customer Security Advisories left out."""
-    return parse_statuspage_rss(body, skip_title_prefixes=AKAMAI_SKIP)
+    """Open Akamai incidents from its history RSS, security notices left out."""
+    return parse_statuspage_rss(body, skip_title=AKAMAI_SKIP)
 
 
 def resolved_akamai_rss(body: bytes, since: datetime) -> list[dict]:
-    return resolved_statuspage_rss(body, since, skip_title_prefixes=AKAMAI_SKIP)
+    return resolved_statuspage_rss(body, since, skip_title=AKAMAI_SKIP)
 
 
 SLACK_NOT_OPEN = {"resolved", "scheduled", "completed", "cancelled"}
