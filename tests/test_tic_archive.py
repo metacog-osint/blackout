@@ -432,6 +432,44 @@ class GzipMatchTests(Base):
         with self.assertRaises(ta.ArchiveError):
             self.restored()
 
+    def rewrite_after_scan(self, rel, data):
+        """Put once with the file rewritten between the scan and the tar, as a running collector would."""
+        latest = self.arch.latest
+
+        def hooked(work):
+            self.write(rel, data)
+            return latest(work)
+
+        self.arch.latest = hooked
+        try:
+            return self.put()
+        finally:
+            self.arch.latest = latest
+
+    def test_file_rewritten_during_put_is_indexed_as_stored(self):
+        for rel, old, new in (("status.json", b"old", b"newer"), ("s.gz", gz(b"old", 1), gz(b"newer", 2))):
+            with self.subTest(rel):
+                self.write(rel, old)
+                r = self.rewrite_after_scan(rel, new)
+                self.assertEqual(self.index(r)[rel]["sha256"], ta.hashlib.sha256(new).hexdigest())
+                self.assertEqual(self.restored()[rel], new)
+                (self.src / rel).unlink()
+                self.tearDown()
+                self.setUp()
+
+    def test_restore_writes_good_files_and_reports_the_bad_one(self):
+        self.write("a.txt", "one")
+        self.write("b.txt", "two")
+        r = self.put()
+        doc = r["doc"]
+        doc["files"][0]["sha256"] = "0" * 64
+        name = next(n for n in self.store.assets(r["tag"]) if n.endswith(".files.json"))
+        (self.store.root / r["tag"] / name).write_text(json.dumps(doc), encoding="utf-8")
+        dest = Path(self.td.name) / "partial"
+        with self.assertRaisesRegex(ta.ArchiveError, "sha256 mismatch"):
+            self.arch.restore(dest)
+        self.assertEqual([p.name for p in dest.iterdir()], ["b.txt"])
+
     def test_dry_run_with_reuse(self):
         self.write("a.gz", gz(b"a", 1))
         self.put()
