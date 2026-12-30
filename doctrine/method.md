@@ -52,7 +52,8 @@ reaching a network telescope (darknet). All three are one source (`ioda-gatech`)
   that is a fault in the measurement. It is listed once (tier `routine`, supports `BO-H-1C`) and no country in it is
   published from its burst event. A country whose BGP or active probing has an event of its own there is measured from
   that event's start. An event that outlasts the burst by 30 minutes is measured from the burst's end, against the days
-  before its own start. A burst ends at the median end of its events.
+  before its own start. A burst ends at the median end of its events. It holds a country back for 6 hours at most,
+  because the flags of some bursts stay open for days.
 - Drops between 20% and 25% are not published alone. They are kept for the corridor check.
 - **`BO-IND-23`** (tier `anomaly`, region outages): IODA's region series (first-level divisions such as states and
   provinces), read the same way for BGP and active probing (darknet is too thin there). Each run takes IODA's region
