@@ -44,6 +44,11 @@ from tic_doctrine import geo
 
 API = "https://api.ioda.inetintel.cc.gatech.edu/v2"
 USER_AGENT = "Blackout/0.2 (+https://theintelligence.company)"
+# What IODA says about its data, in the words the page, the feed and doctrine/sources.json use. NOTICE is the
+# `copyright` field of IODA's API answers, read again on 30 Dec 2026. Its site has no page of terms.
+NOTICE = "This data is Copyright (c) 2021-2026 Georgia Tech Research Corporation. All Rights Reserved."
+LICENCE = (f"IODA states no data licence. Its API answers carry the notice '{NOTICE}' Blackout publishes its own "
+           "measurements from IODA's signals and credits IODA.")
 
 # IODA datasource -> Blackout field. gtr (Google traffic), mozilla and the ping loss/latency series are not used.
 SIGNALS = {"bgp": "bgp_drop_pct", "ping-slash24": "probing_drop_pct", "merit-nt": "darknet_drop_pct"}

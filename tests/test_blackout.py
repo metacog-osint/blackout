@@ -6,6 +6,7 @@ code reads the APIs shows up here rather than on the site. The provider watch re
 (ioda_asn_*.json) and provider status feeds (fixtures/status/, listed with their URLs in MANIFEST.json)."""
 from __future__ import annotations
 
+import gzip
 import importlib.util
 import io
 import json
@@ -18,14 +19,14 @@ import threading
 import unittest
 import urllib.error
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from blackout import acknowledged, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eia, faa, feed, gdelt, iaea, ioda, odin, ooni, radar, status_feeds, stop  # noqa: E402
+from blackout import acknowledged, asn_watch, bgp, blackmarble, bluesky, cables, citizenlab, eia, faa, feed, gdelt, iaea, ioda, odin, ooni, radar, status_feeds, stop, trends  # noqa: E402
 from tic_doctrine import contract, registers  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("blackout_cli", ROOT / "tools" / "blackout.py")
@@ -156,6 +157,7 @@ class TestDoctrineAndBuild(unittest.TestCase):
         self.assertIn("CC BY-NC-SA 4.0", fc["attribution"])
         self.assertIn("CC BY-NC-SA 4.0", feed.SRC_OONI["licence"])
         self.assertIn("no data licence", feed.SRC_IODA["licence"].lower())
+        self.assertEqual(sources["ioda-gatech"]["licence"], feed.SRC_IODA["licence"])
         texts = {
             "feed": json.dumps(fc),
             "doctrine/sources.json": (ROOT / "doctrine" / "sources.json").read_text(encoding="utf-8"),
@@ -170,6 +172,20 @@ class TestDoctrineAndBuild(unittest.TestCase):
         for name, text in texts.items():
             self.assertNotIn("CC BY 4.0", text.replace(eaglei.LICENCE, "").replace(itu.LICENCE, "")
                              .replace(geo_fleet.GCAT_CREDIT, "").replace(space_weather.CREDIT, ""), name)
+
+    def test_iodas_copyright_notice_is_quoted_exactly(self):
+        # The notice as IODA's own answers of 30 Dec 2026 carry it, and the same sentences wherever Blackout names it.
+        answers = sorted((ROOT / "tests" / "fixtures" / "long_probing").glob("*.json.gz"))
+        self.assertTrue(answers)
+        for p in answers:
+            self.assertEqual(json.loads(gzip.decompress(p.read_bytes()))["copyright"], ioda.NOTICE, p.name)
+        fc = feed.build_feed(blackout_cli.build_snapshot())
+        page = " ".join((ROOT / "site_src" / "index.html").read_text(encoding="utf-8").split())
+        series = trends.build(None, None, None, datetime(2026, 12, 30, tzinfo=timezone.utc))
+        for name, text in {"feed": fc["attribution"], "page": page, "sources.json": feed.SRC_IODA["licence"]}.items():
+            self.assertIn(ioda.LICENCE, text, name)
+        self.assertIn(ioda.LICENCE.rstrip("."), series["sources"][0])
+        self.assertIn(ioda.NOTICE, " ".join((ROOT / "NOTICE").read_text(encoding="utf-8").split()))
 
     def test_seed_corridor_needs_drops_within_two_hours(self):
         snap = blackout_cli.build_snapshot()

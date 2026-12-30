@@ -219,7 +219,7 @@ OONI_DERIVED = ("The censorship rows and each outage's ooni_window in this file 
                 "(https://creativecommons.org/licenses/by-nc-sa/4.0/). OONI's data licence: "
                 "https://github.com/ooni/license/blob/master/data/LICENSE.md")
 ATTRIBUTION = ("Blackout, The Intelligence Company. Data: OONI (Open Observatory of Network Interference), CC BY-NC-SA "
-               "4.0; Georgia Tech IODA, credited as the source (IODA states no data licence); provider status feeds "
+               "4.0; Georgia Tech IODA, credited as the source; provider status feeds "
                "(AWS, Google Cloud, Google Workspace, Azure, Microsoft 365, Apple, Cloudflare, Akamai, Slack, Zoom, GitHub, "
                "Starlink Statuspage) as each provider publishes them; Cloudflare Radar (outages, anomalies, BGP "
                "hijacks and route leaks), CC BY-NC 4.0; the IAEA's Ukraine updates, reused with acknowledgement (no "
@@ -235,14 +235,14 @@ ATTRIBUTION = ("Blackout, The Intelligence Company. Data: OONI (Open Observatory
                "Knowledge Graph (https://www.gdeltproject.org/), outlets and links only; NetBlocks' reports, from its "
                "public Bluesky posts: times, links, fields parsed from them and short excerpts, credited to NetBlocks "
                "(copyright NetBlocks, all rights reserved); internet users as an upper bound on exposure, from "
-               f"{itu.SOURCE} ({itu.LICENCE}).")
+               f"{itu.SOURCE} ({itu.LICENCE}). {ioda.LICENCE}")
 
 SRC_IODA = {
     "id": "ioda-gatech",
     "publisher": "Georgia Tech IODA",
     "title": "Internet Outage Detection and Analysis (BGP & Active Probing)",
     "url": "https://api.ioda.inetintel.cc.gatech.edu/v2/",
-    "licence": "No data licence stated by IODA (Georgia Tech); credited as the source, not relicensed",
+    "licence": ioda.LICENCE,
     "grade": "A2",
     "independence_group": "ioda-gatech",
     "source_type": "telemetry",
@@ -2254,7 +2254,7 @@ def build_feed(snapshot: dict) -> dict:
         "mode": snapshot.get("mode", "seed"),
         # Blackout's `terms` in the kit registry word for word (see LICENCE). OONI: CC BY-NC-SA 4.0,
         # github.com/ooni/license data/LICENSE.md, read 12 Nov 2026. IODA states no data licence on its API page
-        # or site, so none is claimed for it.
+        # or site, so none is claimed for it, and ATTRIBUTION quotes the notice its answers carry.
         "licence": LICENCE,
         "attribution": ATTRIBUTION,
         "language_key": LANGUAGE_KEY,

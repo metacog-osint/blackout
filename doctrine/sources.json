@@ -6,7 +6,7 @@
       "id": "ioda-gatech",
       "name": "Georgia Tech IODA (Internet Outage Detection and Analysis)",
       "url": "https://api.ioda.inetintel.cc.gatech.edu/v2/",
-      "licence": "No data licence stated by IODA (Internet Intelligence Lab, Georgia Tech); credited as the source, not relicensed",
+      "licence": "IODA states no data licence. Its API answers carry the notice 'This data is Copyright (c) 2021-2026 Georgia Tech Research Corporation. All Rights Reserved.' Blackout publishes its own measurements from IODA's signals and credits IODA.",
       "use": "ingest",
       "grade": "A2",
       "independence_group": "ioda-gatech"
