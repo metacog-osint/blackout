@@ -154,9 +154,15 @@
         <p>Median during the event against the median of the same hours of the 7 days before it, per IODA signal
           (BGP, active probing, darknet). A signal whose baseline median is under 20 (too few counts to measure a drop
           on) is left out and named. <code>BO-IND-1</code>: BGP or active probing &ge;25% for &ge;30 min.
-          <code>BO-IND-4</code>: one signal drops while BGP holds, listed as a single-signal dip. For each
+          An outage that has met <code>BO-IND-1</code> keeps that status and its largest reading until it ends, with
+          the present reading beside it, because routes often come back hours before homes do.
+          <code>BO-IND-4</code>: one signal drops while BGP holds, listed as a single-signal dip. On its own it reads as
+          a measurement fault. When Cloudflare Radar or NetBlocks reports the same country within 24 hours, the item
+          takes no side, because a power failure looks the same. When IODA lists events on one signal in 20 or more
+          countries within one half hour, that is a fault in the collection: it is listed once, and an event that
+          outlasts it by 30 minutes is measured again from its end. For each
           <code>BO-IND-1</code> outage Blackout reads OONI in that country for the outage's own hours, against the same
-          hours of the 5 days before: when blocking reaches <code>BO-IND-3</code>'s line in those hours and at least
+          hours of the 5 days before (at least 10 measurements there): when blocking reaches <code>BO-IND-3</code>'s line in those hours and at least
           doubles, the item supports a shutdown (<code>BO-H-1A</code>), still with no probability until Verdict has
           scored the rule. When blocking rose, the item also names the OONI site and app tests (websites, messaging
           apps, Tor, Psiphon, VPNs) that rose the same way on their own, each with at least 10 measurements; a test
@@ -271,7 +277,9 @@
           with its forecast against that authority's own usual ratio over the 168 hours before (some forecasts
           run far off every day, which EIA allows). An hour is low when demand is 25% or more under what that
           ratio implies, or further where an authority's forecasts often miss (one and a half times as far under as
-          its 1st-percentile hour); <code>BO-IND-16</code> is 3 or more low hours in a row.</p>
+          its 1st-percentile hour); <code>BO-IND-16</code> is 3 or more low hours in a row. Demand at 1% of the
+          forecast or less is probably a gap in the authority's reports. Three such hours in a row are listed as a
+          gap, and they never count as low.</p>
         <p>Calibrated on real EIA-930 data: it finds Hurricane Milton at Tampa Electric (74% under) and Duke Energy
           Florida (52%), Hurricane Helene at Duke Energy Carolinas (32%) and Winter Storm Uri at ERCOT (43%); it
           misses Hurricane Beryl at ERCOT (22% at worst). From 1 October to 13 November 2026 it gave 2 runs across 38
@@ -779,7 +787,7 @@
 </main>
 
 <footer class="wrap foot small muted">
-  <p>Blackout (<code>blackout-1.1</code>), a project of The Intelligence Company. Data from OONI (CC BY-NC-SA 4.0),
+  <p>Blackout (<code>blackout-1.2</code>), a project of The Intelligence Company. Data from OONI (CC BY-NC-SA 4.0),
     Georgia Tech IODA, Cloudflare Radar (CC BY-NC 4.0), the providers' own status pages, the IAEA, Access Now,
     Citizen Lab (CC BY-NC-SA 4.0), ODIN, NASA Black Marble and the U.S. Energy Information Administration. Map: OpenFreeMap,
     &copy; OpenMapTiles, &copy; OpenStreetMap contributors; Natural Earth. Full credits under

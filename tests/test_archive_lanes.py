@@ -127,7 +127,7 @@ def offline_collect(tmp: Path) -> None:
         for mod, name in down:
             stack.enter_context(mock.patch.object(mod, name, side_effect=OSError(f"{name} down in tests")))
         stack.enter_context(mock.patch.object(blackout_cli, "previous_health", return_value={}))
-        for name in ("previous_nights", "previous_eia_hours", "previous_gdelt_counts", "previous_trends",
+        for name in ("previous_ioda", "previous_nights", "previous_eia_hours", "previous_gdelt_counts", "previous_trends",
                      "previous_netblocks"):
             stack.enter_context(mock.patch.object(blackout_cli, name, return_value=None))
         stack.enter_context(mock.patch.object(

@@ -85,7 +85,8 @@ def outage_window(rows: list[dict], start: str, minutes: int, now: datetime | No
     """OONI in an outage's hours against the same hours of the 5 days before, from hourly aggregation rows.
 
     An hour OONI does not list had no measurements (0). Returns counts, rates and `rising_blocking`: the outage hours
-    meet BO-IND-3 (>= 50 measurements, >= 15% confirmed or anomalous) and the rate is at least twice the baseline's."""
+    meet BO-IND-3 (>= 50 measurements, >= 15% confirmed or anomalous) and the rate is at least twice the baseline's.
+    With fewer than TEST_MIN_MEASUREMENTS in the days before there is no earlier rate to compare with, so nothing rose."""
     t0 = _hour(start)
     end = t0 + timedelta(minutes=max(int(minutes), 60))
     if now is not None:
@@ -119,7 +120,7 @@ def outage_window(rows: list[dict], start: str, minutes: int, now: datetime | No
     base_rate = round((bc + ba) / bm, 4) if bm else None
     expected = round(bm / WINDOW_BASE_DAYS, 1)
     rising = (m >= WINDOW_MIN_MEASUREMENTS and rate is not None and rate >= WINDOW_MIN_RATE
-              and (base_rate is None or base_rate == 0 or rate >= WINDOW_RISE * base_rate))
+              and bm >= TEST_MIN_MEASUREMENTS and rate >= WINDOW_RISE * base_rate)
     named = []
     if rising:
         for group in dict.fromkeys(TEST_GROUPS.values()):
@@ -133,7 +134,8 @@ def outage_window(rows: list[dict], start: str, minutes: int, now: datetime | No
                               "baseline_rate": round(g_base, 4)})
     return {"rising_tests": named, "hours": len(hours), "from": hours[0].strftime("%Y-%m-%dT%H:00:00Z") if hours else start,
             "measurements": m, "confirmed": c, "anomalies": a, "rate": rate,
-            "expected_measurements": expected, "baseline_rate": base_rate, "baseline_days": WINDOW_BASE_DAYS,
+            "expected_measurements": expected, "baseline_rate": base_rate,
+            "baseline_measurements": bm, "baseline_days": WINDOW_BASE_DAYS,
             "rising_blocking": bool(rising)}
 
 

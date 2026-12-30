@@ -12,6 +12,14 @@ Live collection (checked against the real API, 12 Nov 2026):
      datasource, and the z-score is against that same 7-day window. Nothing is estimated when a series is
      missing. A country publishes one record: its incident that meets BO-IND-1, else a
      BGP or active-probing drop of 20% or more, else a single-signal dip (BO-IND-4).
+  4. A country's events that begin in a measurement-wide burst (`bursts`: one signal's events starting in the same half
+     hour in BURST_COUNTRIES or more countries) are IODA's collection, not that many outages. They are held while the
+     burst lasts. An event that outlasts it is measured again from the burst's end, so a real outage that began inside
+     a burst is still published (`_unburst`).
+  5. An incident that has met BO-IND-1 keeps it, with its peak reading, and carries the present reading beside it
+     (`keep_peak`). The drop is a median over the whole incident, so a long outage whose routes come back before its
+     hosts do read as a single-signal dip a few hours later (Paraguay, 9 Dec 2026: BGP -24.8% over the first
+     5 h 15 min, -2.6% over 9 h 15 min). What was held and met is carried to the next run in the snapshot.
 
 Slow answers (16 Dec 2026). From 13 Dec IODA took 28-67 s to answer a query it had not cached (a repeat answered in
 0.3 s), so every run gave up at the old 30 s timeout on the events read. A signals read with no datasource took
@@ -68,6 +76,15 @@ MAX_INCIDENTS = 3         # measured per country, highest IODA score first
 MIN_INCIDENT_S = 600      # a shorter incident is not measured
 TIMEOUT_S = 90            # one read through _slow_get (slow answers, module docstring): every IODA lane but trends' own
 WORKERS = 8               # incidents read at once
+# IODA measurement-wide bursts (found 20 Nov 2026 in the 61 days to that date): one datasource's events starting in the
+# same half hour in 52 to 188 countries at once (ping-slash24 15 and 18 Oct; BGP 9 Nov and three times on 18 Nov, 60 each,
+# each lasting 30 or 60 min). Every other half hour held at most 6 countries. Those are IODA's own collection, not the
+# world's internet. The daily series leaves them out too (trends.py).
+BURST_BIN_S = 1800
+BURST_COUNTRIES = 20
+BURST_KEEP_S = 30 * 86400  # a burst is remembered this long, for an event still open after the others closed
+PEAK_KEEP_S = 3 * 86400    # an incident that met BO-IND-1 is remembered this long after a run last measured it
+CORE = ("bgp", "ping-slash24")  # BO-IND-1's signals
 DEADLINE_S = 260          # no signals read starts after this, nor waits past it (collector budget 300 s)
 BREAK_AFTER = 6           # a lane stops asking IODA after this many failed reads in a row (Breaker)
 
@@ -114,6 +131,27 @@ def _coverage(c) -> dict | None:
             "fraction": round(min(1.0, pts / c["expected"]), 2)}
 
 
+def _parts(drops: dict) -> str:
+    """"BGP -2.6%, active probing -59.7%": each signal that was read."""
+    return ", ".join(f"{LABELS[ds]} -{round(drops[f], 1)}%" if drops[f] > 0 else f"{LABELS[ds]} no drop"
+                     for ds, f in SIGNALS.items() if drops[f] is not None)
+
+
+def _present_text(drops: dict, span: str) -> str:
+    return (f" Over the {span} read so far the signals are at {_parts(drops) or 'no reading'}. An outage that has met "
+            "BO-IND-1 keeps that status and its peak reading.")
+
+
+def _hm(iso: str) -> str:
+    t = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ")
+    return f"{t:%H:%M} UTC on {t.day} {t:%b}"
+
+
+def _burst_text(b: dict) -> str:
+    return (f" It began in a collection burst: IODA listed {LABELS[b['datasource']]} events in {b['countries']} countries "
+            f"in the same half hour. The drop is measured only from {_hm(b['end'])}, after the burst had ended.")
+
+
 def normalize_ioda_events(raw_events: list[dict]) -> list[dict]:
     """Normalize per-country outage records (live, from fetch_ioda_live, or seed) into Blackout outage records.
 
@@ -132,7 +170,12 @@ def normalize_ioda_events(raw_events: list[dict]) -> list[dict]:
         lon = _num(ev.get("lon")) if ev.get("lon") is not None else def_lon
         if lat is None or lon is None:
             continue
-        drops = {f: _num(ev.get(f)) for f in SIGNALS.values()}
+        now_drops = {f: _num(ev.get(f)) for f in SIGNALS.values()}
+        peak = ev.get("peak")  # the largest reading of an incident that has met BO-IND-1 (keep_peak)
+        if peak and all(_num(peak.get(f)) == now_drops[f] for f in now_drops):
+            peak = None  # the present reading is the peak
+        src = peak or ev
+        drops = {f: _num(src.get(f)) for f in SIGNALS.values()}
         measured = [v for v in drops.values() if v is not None]
         if not measured:
             continue
@@ -145,7 +188,9 @@ def normalize_ioda_events(raw_events: list[dict]) -> list[dict]:
         artefact = bgp is not None and bgp < IND4_BGP_MAX and max(probing or 0.0, darknet or 0.0) >= IND1_DROP_PCT
         # BO-IND-1 is defined on BGP or active probing (doctrine/indicators.json); darknet alone never meets it.
         core = [v for v in (bgp, probing) if v is not None]
-        if artefact:
+        if peak:
+            indicator_id = "BO-IND-1"  # met when the peak was read, and kept
+        elif artefact:
             indicator_id = "BO-IND-4"
         elif core and max(core) >= IND1_DROP_PCT and duration_min >= IND1_MIN_MINUTES:
             indicator_id = "BO-IND-1"
@@ -154,12 +199,15 @@ def normalize_ioda_events(raw_events: list[dict]) -> list[dict]:
         dropped = [ds for ds, f in SIGNALS.items() if drops[f] is not None and drops[f] >= 15.0]
         datasource = "+".join(dropped) if dropped else "none above 15%"
         single = dropped[0] if len(dropped) == 1 else None  # one signal moved: named, never "connectivity drop"
-        parts = [f"{LABELS[ds]} -{round(drops[f], 1)}%" if drops[f] > 0 else f"{LABELS[ds]} no drop"
-                 for ds, f in SIGNALS.items() if drops[f] is not None]
-        zscore = ev.get("baseline_zscore")
-        low = ev.get("low_count") or {}
+        zscore = src.get("baseline_zscore")
+        low = src.get("low_count") or {}
         low_note = "".join(f" {LABELS[ds]} left out: its baseline median, {b}, is under the floor of "
                            f"{MIN_BASELINE[ds]:g}." for ds, b in sorted(low.items()) if ds in LABELS)
+        burst = ev.get("burst")
+        span = duration_text(ev.get("measured_minutes") or duration_min)
+        window = (f"at its peak, read over the first {duration_text(peak['duration_minutes'])}" if peak
+                  else f"over {span}")
+        tail = low_note + (_present_text(now_drops, span) if peak else "") + (_burst_text(burst) if burst else "")
         out.append({
             "id": ev.get("id") or f"ioda-{cc.lower()}-{ev['start_time'][:13]}",
             "country": cc,
@@ -182,16 +230,21 @@ def normalize_ioda_events(raw_events: list[dict]) -> list[dict]:
             "duration_minutes": duration_min,
             "datasource": datasource,
             "single_signal": single,
-            "coverage": _coverage(ev.get("coverage")),
+            "coverage": _coverage(src.get("coverage")),
+            # Only on an incident whose peak reading is kept: what the signals read now, over the whole incident.
+            "current": {**{f: None if v is None else round(v, 1) for f, v in now_drops.items()},
+                        "duration_minutes": duration_min} if peak else None,
+            "peak_at": peak.get("at") if peak else None,
+            "burst": burst,  # only on an event that began in a collection burst and outlasted it
             "corroborated": corroborated,
             "indicator_id": indicator_id,
             "start_time": ev["start_time"],
             "summary": ev.get("summary") or (
-                f"{cname} ({cc}): {SIGNAL_WORDS[single]} down {drop_pct}% ({', '.join(parts)}) "
-                f"over {duration_text(duration_min)}, against the same hours of the 7 days before; the only one of "
-                f"IODA's signals to move.{SIGNAL_NOTES.get(single, '')}{low_note}" if single else
-                f"{cname} ({cc}): {drop_pct}% connectivity drop ({', '.join(parts)}) "
-                f"over {duration_text(duration_min)}, against the same hours of the 7 days before.{low_note}"
+                f"{cname} ({cc}): {SIGNAL_WORDS[single]} down {drop_pct}% ({_parts(drops)}) "
+                f"{window}, against the same hours of the 7 days before; the only one of "
+                f"IODA's signals to move.{SIGNAL_NOTES.get(single, '')}{tail}" if single else
+                f"{cname} ({cc}): {drop_pct}% connectivity drop ({_parts(drops)}) "
+                f"{window}, against the same hours of the 7 days before.{tail}"
             ),
         })
     out.sort(key=lambda r: (-r["drop_pct"], r["country"], r["id"]))
@@ -215,8 +268,9 @@ def _series(payload: dict) -> list[dict]:
 
 
 def signal_drop(series: dict, start: int, end: int, baseline_days: int = BASELINE_DAYS,
-                same_hours: bool = True) -> dict | None:
-    """Drop of one IODA series during [start, end) against the median of the baseline_days before start.
+                same_hours: bool = True, since: int | None = None) -> dict | None:
+    """Drop of one IODA series during [start, end) against the median of the baseline_days before start. With `since`
+    the event is read only from then on, still against the days before its start.
 
     With same_hours (the default since 16 Nov 2026), the baseline keeps only the points at the same times of day as
     the event, so a night-time event is not measured against daytime traffic. An event of 24 h or more uses every
@@ -228,16 +282,17 @@ def signal_drop(series: dict, start: int, end: int, baseline_days: int = BASELIN
     if not step or not vals:
         return None
     base_from = start - baseline_days * 86400
+    lo = start if since is None else max(start, since)
     base, cur = [], []
     for i, v in enumerate(vals):
         if not isinstance(v, (int, float)) or isinstance(v, bool):
             continue
         t = t0 + i * step
         if base_from <= t < start:
-            if same_hours and end - start < 86400 and (t - start) % 86400 >= end - start:
+            if same_hours and end - lo < 86400 and (t - lo) % 86400 >= end - lo:
                 continue
             base.append(float(v))
-        elif start <= t < end:
+        elif lo <= t < end:
             cur.append(float(v))
     if len(base) < 3 or not cur:
         return None
@@ -246,7 +301,7 @@ def signal_drop(series: dict, start: int, end: int, baseline_days: int = BASELIN
         return None
     c_med = statistics.median(cur)
     sd = statistics.pstdev(base)
-    first, last = -(-(start - t0) // step), -(-(end - t0) // step)  # grid steps at or after start, and before end
+    first, last = -(-(lo - t0) // step), -(-(end - t0) // step)  # grid steps at or after start, and before end
     return {
         "drop_pct": round(max(0.0, (b_med - c_med) / b_med * 100.0), 1),
         "zscore": round((c_med - statistics.fmean(base)) / sd, 2) if sd > 0 else None,
@@ -259,7 +314,7 @@ def signal_drop(series: dict, start: int, end: int, baseline_days: int = BASELIN
 
 def incidents(events: list[dict]) -> list[dict]:
     """Group one country's IODA events ({start, end, datasource, score}) into incidents, earliest first:
-    [{start, end, score, datasources}].
+    [{start, end, score, datasources, events}].
 
     An event joins an incident when its datasource's last event there ended within EPISODE_GAP_S of its start (one
     long fall, reported as back-to-back events), or when it starts within INCIDENT_START_S of the incident's start
@@ -271,13 +326,108 @@ def incidents(events: list[dict]) -> list[dict]:
         home = (next((g for g in out if ds in g["_ends"] and ev["start"] <= g["_ends"][ds] + EPISODE_GAP_S), None)
                 or next((g for g in out if ev["start"] - g["start"] <= INCIDENT_START_S), None))
         if home is None:
-            home = {"start": ev["start"], "end": ev["end"], "score": 0.0, "datasources": set(), "_ends": {}}
+            home = {"start": ev["start"], "end": ev["end"], "score": 0.0, "datasources": set(), "events": [], "_ends": {}}
             out.append(home)
         home["end"] = max(home["end"], ev["end"])
         home["score"] = max(home["score"], ev["score"])
         home["datasources"].add(ds)
+        home["events"].append(ev)
         home["_ends"][ds] = max(home["_ends"].get(ds, ev["end"]), ev["end"])
     return [{k: v for k, v in g.items() if k != "_ends"} for g in out]
+
+
+def ioda_bursts(events: list[dict]) -> dict[tuple[int, str], int]:
+    """{(half-hour start, datasource): countries} for measurement-wide bursts (BURST_COUNTRIES or more)."""
+    bins: dict[tuple[int, str], set] = {}
+    for ev in events:
+        if not isinstance(ev, dict) or ev.get("datasource") not in SIGNALS:
+            continue
+        try:
+            key = (burst_bin(ev["start"]), ev["datasource"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        bins.setdefault(key, set()).add(str(ev.get("location")))
+    return {k: len(v) for k, v in bins.items() if len(v) >= BURST_COUNTRIES}
+
+
+def burst_bin(start) -> int:
+    return int(float(start)) // BURST_BIN_S * BURST_BIN_S
+
+
+def bursts(events: list[dict], now: int, carried: list[dict] | None = None) -> dict[tuple[int, str], dict]:
+    """The bursts among the raw events, with those `carried` from earlier runs, by (half hour, datasource):
+    {bin, datasource, start, end, countries: [codes]}. A burst ends at the median end of its events. `end` is None while
+    that median is within BURST_BIN_S of `now`, as the burst is then still open."""
+    out = {(b["bin"], b["datasource"]): b for b in carried or [] if isinstance(b, dict)
+           and isinstance(b.get("bin"), int) and b.get("datasource") in SIGNALS and now - b["bin"] < BURST_KEEP_S}
+    for bin_, ds in ioda_bursts(events):
+        rows = [e for e in events if isinstance(e, dict) and e.get("datasource") == ds and burst_bin(e["start"]) == bin_]
+        end = int(statistics.median(int(e["start"]) + int(e.get("duration") or 0) for e in rows))
+        out[(bin_, ds)] = {"bin": bin_, "datasource": ds, "start": min(int(e["start"]) for e in rows),
+                           "end": None if end >= now - BURST_BIN_S else end,
+                           "countries": sorted({str(e.get("location") or "").split("/")[-1].upper() for e in rows})}
+    return out
+
+
+def _unburst(g: dict, now: int) -> dict | None:
+    """One incident without the part that is a collection burst, or None when nothing is left to measure yet.
+
+    When BGP or active probing also has an event of its own there, the incident is that event's and starts with it
+    (Paraguay's outage of 9 Dec 2026 began 90 minutes before a BGP burst). Otherwise it is held while the burst is
+    open, and an event that outlasts the burst by BO-IND-1's 30 minutes is measured from the burst's end."""
+    in_burst = [e for e in g["events"] if e.get("burst")]
+    if not in_burst:
+        return g
+    own = [e for e in g["events"] if not e.get("burst")]
+    if any(e["datasource"] in CORE for e in own):
+        return {**g, "start": min(e["start"] for e in own)}
+    if any(e["burst"]["end"] is None for e in in_burst):
+        return None
+    last = max((e["burst"] for e in in_burst), key=lambda b: b["end"])
+    if min(g["end"], now) - last["end"] < IND1_MIN_MINUTES * 60:
+        return None
+    return {**g, "since": last["end"], "burst": last}
+
+
+PEAK_FIELDS = (*SIGNALS.values(), "baseline_zscore", "coverage", "low_count", "duration_minutes")
+
+
+def _core(rec: dict) -> float:
+    return max((v for v in (rec.get(SIGNALS[ds]) for ds in CORE) if v is not None), default=0.0)
+
+
+def keep_peak(rec: dict, met: list[dict], now: int) -> dict:
+    """The record with the peak reading of its incident when it has met BO-IND-1, in this run or an earlier one. `met`
+    is the list of such incidents ({country, start_time, seen, peak}), changed in place. An incident is known again by
+    its country and a start within INCIDENT_START_S."""
+    t0 = _ts(rec["start_time"])
+    mine = min((m for m in met if m["country"] == rec["country"] and abs(_ts(m["start_time"]) - t0) <= INCIDENT_START_S),
+               key=lambda m: abs(_ts(m["start_time"]) - t0), default=None)
+    norm = normalize_ioda_events([rec])
+    if norm and norm[0]["indicator_id"] == "BO-IND-1":
+        if mine is None:
+            mine = {"country": rec["country"], "start_time": rec["start_time"]}
+            met.append(mine)
+        if "peak" not in mine or _core(rec) >= _core(mine["peak"]):
+            mine["peak"] = {"at": _iso(now), **{k: rec.get(k) for k in PEAK_FIELDS}}
+    if mine is None:
+        return rec
+    mine["seen"] = _iso(now)
+    return {**rec, "peak": mine["peak"]}
+
+
+def _ts(iso: str) -> int:
+    return int(datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp())
+
+
+def present(o: dict) -> dict:
+    """A published outage as its signals read now: the same record, unless its peak reading is kept. The corridor check
+    uses it, because a country whose signals have come back is no evidence that a cable is down."""
+    if not o.get("current"):
+        return o
+    kept = normalize_ioda_events([{"country": o["country"], "start_time": o["start_time"], "lat": o["lat"],
+                                   "lon": o["lon"], **o["current"]}])
+    return kept[0] if kept else {**o, **o["current"], "drop_pct": 0.0, "indicator_id": None}
 
 
 class Breaker:
@@ -347,6 +497,10 @@ def _measure(cc: str, g: dict, end: int, fetch, stats: dict) -> dict | None:
            "ioda_datasources": sorted(g["datasources"]),
            "baseline_ref": (f"median of the same hours of the {BASELINE_DAYS} days before the event, per IODA "
                             "datasource")}
+    if g.get("since"):
+        rec["measured_minutes"] = (end - g["since"]) // 60
+        rec["burst"] = {"datasource": g["burst"]["datasource"], "countries": len(g["burst"]["countries"]),
+                        "start": _iso(g["burst"]["start"]), "end": _iso(g["burst"]["end"])}
     best, best_ds = None, None
     sq = urllib.parse.urlencode({"from": g["start"] - BASELINE_DAYS * 86400, "until": end, "maxPoints": 600})
     try:
@@ -359,7 +513,7 @@ def _measure(cc: str, g: dict, end: int, fetch, stats: dict) -> dict | None:
         s = next((x for x in series if x.get("datasource") == ds), None)
         if s and not rec["country_name"]:
             rec["country_name"] = s.get("entityName")
-        m = signal_drop(s, g["start"], end) if s else None
+        m = signal_drop(s, g["start"], end, since=g.get("since")) if s else None
         if m is None:
             continue
         if m["baseline"] < MIN_BASELINE[ds]:
@@ -379,28 +533,33 @@ def _measure(cc: str, g: dict, end: int, fetch, stats: dict) -> dict | None:
 def _rank(rec: dict) -> tuple | None:
     """How one incident's record ranks among its country's, or None when it would not be kept: BO-IND-1 first, then
     a BGP or active-probing drop of MIN_DROP_PCT or more, then a single-signal dip (BO-IND-4); the larger drop,
-    then the later start, breaks a tie."""
+    then the later start, breaks a tie. An incident that meets BO-IND-1 only by its kept peak comes after one that
+    meets it now."""
     norm = normalize_ioda_events([rec])
     if not norm:
         return None
     o = norm[0]
     core = max([v for v in (o["bgp_drop_pct"], o["probing_drop_pct"]) if v is not None], default=0.0)
     if o["indicator_id"] == "BO-IND-1":
-        return 3, core, o["start_time"]
+        return (2.5 if o["current"] and present(o)["indicator_id"] != "BO-IND-1" else 3), core, o["start_time"]
     if o["indicator_id"] == "BO-IND-4":
         return 1, o["drop_pct"], o["start_time"]
     return (2, core, o["start_time"]) if core >= MIN_DROP_PCT else (0, o["drop_pct"], o["start_time"])
 
 
-def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=None, now: int | None = None
-                    ) -> tuple[list[dict], dict]:
+def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=None, now: int | None = None,
+                    carry: dict | None = None) -> tuple[list[dict], dict]:
     """Live IODA outages for the last `hours`: (normalized outages, run stats).
 
     One record per country: the incident (see `incidents`) among its BGP, active-probing and darknet events in the
     window that ranks highest once measured on the raw signals (`_rank`). Countries whose only events are Google
     traffic (gtr) are not checked. A country whose signals cannot be read is listed in stats["problems"] and left
     out; nothing is estimated in its place. The incidents are read WORKERS at a time; a read not started by
-    DEADLINE_S is listed as a problem, like any other read that failed."""
+    DEADLINE_S is listed as a problem, like any other read that failed.
+
+    Events that began in a measurement-wide burst are held or measured again after it (`_unburst`), and the window's
+    bursts are listed in stats["bursts"]. `carry` is the last run's stats["carry"]: the bursts and the incidents that
+    met BO-IND-1 that this run must still know."""
     breaker = None
     if fetch is None:
         fetch, breaker = lane_fetch(DEADLINE_S)
@@ -412,6 +571,10 @@ def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=None, now: i
     if not isinstance(events, list):
         raise ValueError("IODA outages/events: no data list in the response")
 
+    carry = carry if isinstance(carry, dict) else {}
+    known = bursts(events, now, carry.get("bursts"))
+    met = [json.loads(json.dumps(m)) for m in carry.get("met") or [] if isinstance(m, dict) and m.get("peak")
+           and now - _ts(m["seen"]) < PEAK_KEEP_S]
     by_cc: dict[str, dict] = {}
     for ev in events:
         if not isinstance(ev, dict) or ev.get("datasource") not in SIGNALS:
@@ -426,17 +589,30 @@ def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=None, now: i
         except (KeyError, TypeError, ValueError):
             continue
         g = by_cc.setdefault(cc, {"score": 0.0, "events": []})
-        score = float(ev.get("score") or 0.0)
-        g["score"] = max(g["score"], score)
-        g["events"].append({"start": start, "end": end, "datasource": ev["datasource"], "score": score})
+        g["events"].append({"start": start, "end": end, "datasource": ev["datasource"],
+                            "score": float(ev.get("score") or 0.0),
+                            "burst": known.get((burst_bin(start), ev["datasource"]))})
+    held = set()
+    for cc, c in by_cc.items():
+        found = []
+        for g in incidents(c["events"]):
+            own = _unburst(g, now)
+            if own is None:
+                held.add(cc)
+            elif min(own["end"], now) - own["start"] >= MIN_INCIDENT_S:
+                found.append(own)
+        c["incidents"] = found
+        c["score"] = max((g["score"] for g in found), default=0.0)
 
     stats = {"events": len(events), "countries_with_events": len(by_cc), "countries_checked": 0,
-             "incidents_measured": 0, "problems": []}
-    ranked = sorted(by_cc.items(), key=lambda kv: -kv[1]["score"])[:max_countries]
+             "incidents_measured": 0, "problems": [], "held_in_burst": sorted(held),
+             "bursts": [{"datasource": b["datasource"], "start": _iso(b["start"]),
+                         "end": None if b["end"] is None else _iso(b["end"]), "countries": b["countries"]}
+                        for _, b in sorted(known.items()) if b["start"] >= frm]}
+    ranked = sorted(((cc, c) for cc, c in by_cc.items() if c["incidents"]), key=lambda kv: -kv[1]["score"])[:max_countries]
     work = []  # (country, incident), countries by IODA score, each country's incidents by theirs
     for cc, c in ranked:
-        found = [g for g in incidents(c["events"]) if min(g["end"], now) - g["start"] >= MIN_INCIDENT_S]
-        work += [(cc, g) for g in sorted(found, key=lambda g: -g["score"])[:MAX_INCIDENTS]]
+        work += [(cc, g) for g in sorted(c["incidents"], key=lambda g: -g["score"])[:MAX_INCIDENTS]]
 
     def measure(item):  # each read keeps its own problems, merged below in the order above
         cc, g = item
@@ -450,6 +626,7 @@ def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=None, now: i
         stats["problems"] += problems
         stats["incidents_measured"] += 1
         best = best_by_cc.setdefault(cc, [None, None])
+        rec = keep_peak(rec, met, now) if rec else None
         rank = _rank(rec) if rec else None
         if rank is not None and (best[1] is None or rank > best[1]):
             best[:] = [rec, rank]
@@ -458,4 +635,5 @@ def fetch_ioda_live(hours: int = 24, max_countries: int = 40, fetch=None, now: i
     raw = [rec for rec, _ in best_by_cc.values() if rec is not None]
     for r in raw:  # IODA's long names ("Iran (Islamic Republic Of)"); prefer the kit's plain ones
         r["country_name"] = geo.name(r["country"]) or r["country_name"]
+    stats["carry"] = {"bursts": [b for _, b in sorted(known.items())], "met": met}
     return normalize_ioda_events(raw), stats

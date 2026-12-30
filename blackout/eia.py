@@ -70,7 +70,10 @@ Rule (BO-IND-16), per BA with a median forecast of 1,000 MW or more:
     (what this BA's demand usually is against its forecast) and its 1st percentile;
   - an hour is low when D/DF is at least `FLOOR` (25%) below that median, and at least `RANGE_MULT` (1.5) times as
     far below it as the 1st percentile is (change = ratio / median - 1 <= -max(0.25, 1.5 * (1 - p1 / median)));
-  - present when 3 or more consecutive hours in the window are low; the newest such run is reported.
+  - present when 3 or more consecutive hours in the window are low; the newest such run is reported;
+  - an hour at NEAR_ZERO (1%) of its forecast or less is a probable reporting gap, not a fall in demand. It is left out of
+    both the low hours and the range, and 3 or more in a row are listed apart as a gap (`gap`). Four of the first six
+    items of this rule were readings of 0 or 4 MW from areas that normally carry thousands (18 Nov-28 Dec 2026).
 Calibration on real EIA-930 data, replayed hour by hour as runs would have seen it (`CALIBRATION`): it finds
 Hurricane Milton at Tampa Electric and Duke Energy Florida, Hurricane Helene at Duke Energy Carolinas and Winter Storm
 Uri at ERCOT; it misses Hurricane Beryl at ERCOT (22% under at worst), and over 1 Oct-13 Nov 2026, every BA of
@@ -124,6 +127,7 @@ MIN_FORECAST_MW = 1000
 FLOOR = 0.25
 LOW_PCT = 0.01
 RANGE_MULT = 1.5
+NEAR_ZERO = 0.01         # demand at this share of the forecast or less: a probable reporting gap
 STALE_HOURS = 12
 WORKERS = 4
 DEADLINE_S = 180
@@ -428,6 +432,22 @@ def _iso(h: datetime) -> str:
     return h.strftime("%Y-%m-%dT%H:00:00Z")
 
 
+def _runs(hours: list[datetime], test) -> list[list[datetime]]:
+    """Each run of MIN_RUN or more consecutive hours that pass `test`, oldest first."""
+    runs, cur = [], []
+    for h in hours:
+        if not test(h):
+            cur = []
+            continue
+        if cur and cur[-1] + H == h:
+            cur.append(h)
+        else:
+            cur = [h]
+        if len(cur) == MIN_RUN:
+            runs.append(cur)
+    return runs
+
+
 def assess(ba: str, name: str, d: dict, df: dict, now: datetime) -> dict:
     """One BA against its own range (see the module docstring)."""
     lat, lon, area = PLACES.get(ba, (None, None, None))
@@ -449,7 +469,7 @@ def assess(ba: str, name: str, d: dict, df: dict, now: datetime) -> dict:
     last = newest_d[-1 - SKIP_NEWEST]
     first = last - (WINDOW_HOURS - 1) * H
     ratio = {h: d[h] / df[h] for h in hours}
-    base = [ratio[h] for h in hours if first - RANGE_HOURS * H <= h < first]
+    base = [ratio[h] for h in hours if first - RANGE_HOURS * H <= h < first and ratio[h] > NEAR_ZERO]
     out.update({"window": {"start": _iso(first - H), "end": _iso(last)}, "range_hours": len(base)})
     if len(base) < MIN_RANGE_HOURS:
         return {**out, "state": "no_range"}
@@ -467,18 +487,14 @@ def assess(ba: str, name: str, d: dict, df: dict, now: datetime) -> dict:
     out["window_hours"] = len(recent)
     if last in ratio:
         out["latest"] = point(last)
-    runs, cur = [], []
-    for h in recent:
-        if ratio[h] / med - 1 <= -line and (not cur or cur[-1] + H == h):
-            cur.append(h)
-            continue
-        if len(cur) >= MIN_RUN:
-            runs.append(cur)
-        cur = [h] if ratio[h] / med - 1 <= -line else []
-    if len(cur) >= MIN_RUN:
-        runs.append(cur)
+    gaps = _runs(recent, lambda h: ratio[h] <= NEAR_ZERO)
+    if gaps:
+        g = gaps[-1]
+        out["gap"] = {"start": _iso(g[0] - H), "end": _iso(g[-1]), "hours": len(g), "ongoing": g[-1] == last,
+                      "worst": point(min(g, key=lambda h: ratio[h]))}
+    runs = _runs(recent, lambda h: NEAR_ZERO < ratio[h] and ratio[h] / med - 1 <= -line)
     if not runs:
-        return {**out, "state": "normal"}
+        return {**out, "state": "gap" if gaps else "normal"}
     run = runs[-1]
     worst = min(run, key=lambda h: ratio[h])
     out["run"] = {"start": _iso(run[0] - H), "end": _iso(run[-1]), "hours": len(run), "ongoing": run[-1] == last,
@@ -559,7 +575,7 @@ def fetch_eia(fetch=None, now: datetime | None = None, deadline_s: float = DEADL
         dest["DF"].update(s["DF"])
     names.update(fresh_names)
     bas = [assess(ba, names[ba], s["D"], s["DF"], now) for ba, s in series.items()]
-    order = {"low": 0, "normal": 1, "no_range": 2, "stale": 3, "no_data": 4, "small": 5}
+    order = {"low": 0, "gap": 0.5, "normal": 1, "no_range": 2, "stale": 3, "no_data": 4, "small": 5}
     bas.sort(key=lambda b: (order.get(b["state"], 9), -(b.get("median_forecast") or 0), b["id"]))
     for b in bas:
         if b["state"] == "low" and b["lat"] is None:

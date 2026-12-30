@@ -4,7 +4,7 @@
   "indicators": [
     {
       "id": "BO-IND-1",
-      "text": "IODA BGP reachable prefixes or active-probing responsiveness drops >=25% below the 7-day rolling baseline for >=30 minutes.",
+      "text": "IODA BGP reachable prefixes or active-probing responsiveness drops >=25% below the 7-day rolling baseline for >=30 minutes. An incident that has met this keeps it, with its largest reading, until it ends.",
       "series": "ioda_outages_v2",
       "rule": "drop_pct >= 25.0 and duration_minutes >= 30",
       "gentry": {
@@ -40,13 +40,13 @@
     },
     {
       "id": "BO-IND-4",
-      "text": "Single-probe or darknet-only drop with stable BGP prefix count and normal OONI reachability.",
+      "text": "Active probing or darknet down >=25% while BGP holds within 5%. Alone it reads as a measurement artefact; when Cloudflare Radar or NetBlocks reports the country within 24 hours it does not, because a power failure looks the same.",
       "series": "ioda_outages_v2",
-      "rule": "bgp_drop_pct < 5.0 and probing_drop_pct >= 25.0",
+      "rule": "bgp_drop_pct < 5.0 and (probing_drop_pct >= 25.0 or darknet_drop_pct >= 25.0)",
       "gentry": {
         "predictive": false,
         "diagnostic": true,
-        "unambiguous": true,
+        "unambiguous": false,
         "collectable": true
       }
     },
@@ -186,7 +186,7 @@
       "id": "BO-IND-16",
       "text": "A US balancing authority's hourly demand, as it reports it to EIA (EIA-930), runs 25% or more below what its own day-ahead forecast usually implies (further, where its forecasts often miss) for 3 hours in a row or more. Reported by the balancing authority; Blackout measures the gap and does not assess why.",
       "series": "eia_930_demand_forecast",
-      "rule": "per balancing authority with a median day-ahead forecast of 1,000 MW or more (EIA's 14 regional sums left out): skip its 2 newest hours; window = the 24 hours before them; its own range = the ratio of demand to day-ahead forecast in the 168 hours before the window (at least 120), median m and 1st percentile p1; an hour is low when demand/forecast / m - 1 <= -max(0.25, 1.5 * (1 - p1/m)); present when 3 or more consecutive hours in the window are low",
+      "rule": "per balancing authority with a median day-ahead forecast of 1,000 MW or more (EIA's 14 regional sums left out): skip its 2 newest hours; window = the 24 hours before them; its own range = the ratio of demand to day-ahead forecast in the 168 hours before the window (at least 120), median m and 1st percentile p1; an hour is low when demand/forecast / m - 1 <= -max(0.25, 1.5 * (1 - p1/m)); an hour with demand at 1% of the forecast or less is a probable reporting gap, left out of the low hours and the range and listed apart; present when 3 or more consecutive hours in the window are low",
       "gentry": {
         "predictive": false,
         "diagnostic": false,
@@ -323,8 +323,7 @@
             "BO-IND-24"
           ],
           "not_emerging": [
-            "BO-IND-3",
-            "BO-IND-4"
+            "BO-IND-3"
           ]
         },
         {

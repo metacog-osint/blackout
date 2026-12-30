@@ -45,13 +45,14 @@ def outage_title(o: dict) -> str:
     """A country outage's title. One moved signal is named (ioda.SIGNAL_WORDS); only a drop in more than one signal is
     called a connectivity drop."""
     single = o.get("single_signal")
+    peak = " at its peak" if o.get("current") else ""
     if single in ioda.SIGNAL_WORDS:
-        words = f"{ioda.SIGNAL_WORDS[single]} down {o['drop_pct']}%"
+        words = f"{ioda.SIGNAL_WORDS[single]} down {o['drop_pct']}%{peak}"
         return (f"{o['country_name']}: single-signal dip, {words}" if o.get("indicator_id") == "BO-IND-4"
                 else f"{o['country_name']}: {words}")
     if o.get("indicator_id") == "BO-IND-4":
         return f"{o['country_name']}: single-signal dip, {o['drop_pct']}% ({o['datasource']})"
-    return f"{o['country_name']}: {o['drop_pct']}% connectivity drop ({o['datasource']})"
+    return f"{o['country_name']}: {o['drop_pct']}% connectivity drop{peak} ({o['datasource']})"
 
 
 def _span(o: dict) -> tuple[datetime, datetime] | None:
@@ -73,6 +74,47 @@ def telescope_fold(outages: list[dict]) -> list[dict]:
         if len(here) > len(best):
             best = here
     return sorted(best, key=lambda o: (-o["drop_pct"], o["country"])) if len(best) >= TELESCOPE_MIN else []
+
+
+def _burst_feature(b: dict, generated: str, valid_until: str, status: str) -> dict:
+    """One measurement-wide IODA burst (ioda.bursts) as a collection event, listed once in place of an outage for each
+    country in it."""
+    ds, n = b["datasource"], len(b["countries"])
+    start = b["start"]
+    end = (f"Half of those events had ended by {_hm(b['end'])}. An event that lasted at least 30 minutes longer is "
+           "measured again from then on, and is published as an outage when it still meets the rule." if b.get("end") else
+           "The burst was still open at this run, so no outage is published from it yet. Each event is measured again "
+           "after it ends.")
+    props = {
+        "contract": CONTRACT,
+        "id": f"blackout:burst:{ds}:{start[:13]}",
+        "program": "blackout",
+        "title": f"IODA listed {ioda.LABELS[ds]} events in {n} countries within one half hour, which reads as a "
+                 "collection fault",
+        "summary": (f"IODA listed an outage event on {ioda.SIGNAL_WORDS[ds]} in {n} countries that began in the same half "
+                    f"hour, the first at {_hm(start)}. Outside such bursts, a half hour held events in at most 6 countries "
+                    f"over the 61 days to 20 Nov 2026. So many at once read as a fault in the measurement (BO-H-1C) and "
+                    f"are not {n} outages. Blackout lists them once. {end}"),
+        "kind": "observation", "tier": "routine", "status": status, "msg_type": "new", "human_review": "none",
+        "us_person_data": "none", "status_class": "reported", "product_category": "current",
+        "data_as_of": start, "published_at": generated, "valid_until": valid_until, "change_from_prior": "new",
+        "countries": [cc for cc in b["countries"] if len(cc) == 2],
+        "pmesii_pt": ["infrastructure", "information"], "ascope": ["structures", "capabilities"],
+        "ie_aspect": ["physical", "informational"], "ncf": ["provide_internet_routing", "operate_core_network"],
+        "requirement_ids": ["BO-PIR-1", "BO-EEI-1"], "warning_problem_id": "BO-WP-1",
+        "hypothesis_id": "BO-H-1C", "direction": "supports", "method_version": METHOD,
+        "precision_class": "none", "visual": {"type": "list", "url": f"{SITE}/#outages"},
+        "sources": [{**SRC_IODA, "accessed_at": generated}],
+        "baseline_ref": BURST_BASELINE,
+    }
+    _rev21(props, f"blackout:burst:{ds}", start=start, end=b.get("end"),
+           signal={"name": "countries whose IODA event on one signal began in the same half hour", "value": n,
+                   "unit": "countries", "expected": 6, "tail": "high"}, basis="location")
+    return {"type": "Feature", "geometry": None, "properties": props}
+
+
+BURST_BASELINE = {"id": "ioda-burst-20", "window": "fixed: events on one IODA signal starting in the same half hour in 20 or "
+                  "more countries", "type": "fixed", "version": "1"}
 
 
 def _telescope_feature(folded: list[dict], generated: str, valid_until: str, status: str) -> dict:
@@ -164,7 +206,7 @@ def _days_before(day: str, n: int) -> str:
     """'2026-11-18', 6 -> '2026-11-12T00:00:00Z'."""
     d = datetime.strptime(day, "%Y-%m-%d") - timedelta(days=n)
     return f"{d:%Y-%m-%d}T00:00:00Z"
-METHOD = "blackout-1.1"
+METHOD = "blackout-1.2"
 LANGUAGE_KEY = "https://github.com/metacog-osint/tic-doctrine/blob/main/docs/language-key.md"
 # The feed licence is Blackout's `terms` in the kit's suite registry, word for word, read from the vendored kit so the
 # two can't drift. Kit 0.4.5 (13 Nov 2026) appended each new source's licence as doctrine/sources.json states it.
@@ -326,6 +368,7 @@ def _ooni_window_text(o: dict, win: dict | None) -> str:
                 "(BO-H-1A) from a power or physical fault (BO-H-1B).")
     rate = round(win["rate"] * 100, 1)
     base = "no measurements" if win["baseline_rate"] is None else f"{round(win['baseline_rate'] * 100, 1)}%"
+    before = win.get("baseline_measurements")
     head = (f" In the {hrs}, {rate}% of OONI's {n} measurements from {name} were confirmed blocks or anomalies "
             f"({win['confirmed']} confirmed), against {base} in the same hours of the {win['baseline_days']} days "
             "before.")
@@ -337,6 +380,10 @@ def _ooni_window_text(o: dict, win: dict | None) -> str:
                 for t in tests) + ". A test not named here may still be affected.")
         return head + (" Blocking rose with the outage, which supports a shutdown (BO-H-1A). Blackout puts no "
                        "probability on it until Verdict has scored this reading.")
+    if before is not None and before < ooni.TEST_MIN_MEASUREMENTS:
+        return head + (f" OONI has {before} measurement{'s' if before != 1 else ''} from those earlier hours, too few to say "
+                       "whether blocking rose, so the drop alone doesn't tell a shutdown (BO-H-1A) from a power or "
+                       "physical fault (BO-H-1B).")
     return head + (" Blocking did not rise with the outage (BO-IND-3's line and twice the usual rate), so the drop alone doesn't tell a shutdown (BO-H-1A) from "
                    "a power or physical fault (BO-H-1B).")
 
@@ -869,6 +916,19 @@ def corroboration(snapshot: dict, cc: str, at: str | None, hours: int = netblock
         "netblocks": sum(1 for p in nb.get("last_30d") or [] if cc in (p.get("countries") or [])
                          and near(p.get("posted_at"))) if snapshot.get("netblocks") is not None else None,
     }
+
+
+def reported_down(snapshot: dict, o: dict) -> list[str]:
+    """Which of Cloudflare Radar and NetBlocks reports a loss of connectivity in the outage's country within
+    netblocks.CORROBORATION_H of its start: a Radar outage or verified anomaly, or a NetBlocks post about connectivity
+    (a blocked platform is not one)."""
+    cor = corroboration(snapshot, o["country"], o.get("start_time"))
+    t0 = _iso_ts(o.get("start_time"))
+    posts = [p for p in (snapshot.get("netblocks") or {}).get("last_30d") or []
+             if o["country"] in (p.get("countries") or []) and p.get("scope") == "connectivity"
+             and t0 is not None and _iso_ts(p.get("posted_at")) is not None
+             and abs(_iso_ts(p["posted_at"]) - t0) <= cor["window_h"] * 3600]
+    return (["Cloudflare Radar"] if cor["radar_outages"] or cor["radar_anomalies"] else []) + (["NetBlocks"] if posts else [])
 
 
 def percent_of_normal(snapshot: dict, o: dict, hours: int = netblocks.CORROBORATION_H) -> dict:
@@ -1654,6 +1714,40 @@ def _hour(iso: str) -> str:
     return f"{t:%H:%M} UTC {t.day} {t:%b %Y}"
 
 
+def _eia_gap_feature(b: dict, read: str, generated: str, valid_until: str, status: str) -> dict:
+    """A run of near-zero demand readings (eia.NEAR_ZERO): listed as a probable reporting gap, never as a fall."""
+    g, w = b["gap"], b["gap"]["worst"]
+    geom = {"type": "Point", "coordinates": [b["lon"], b["lat"]]} if b.get("lat") is not None else None
+    props = {
+        "contract": CONTRACT, "program": "blackout",
+        "id": f"blackout:us-demand:{b['id'].lower()}:{g['start'][:10]}:gap",
+        "title": f"{b['name']}: {w['demand']:,} MW reported, probably a reporting gap, {g['hours']} h (EIA-930)",
+        "summary": (f"{b['name']} ({b['id']}) reported {w['demand']:,} MW of demand to EIA for the hour to "
+                    f"{_hour(w['hour'])}, against its day-ahead forecast of {w['forecast']:,} MW. Its demand stayed at "
+                    f"{eia.NEAR_ZERO:.0%} of the forecast or less for {g['hours']} hours in a row, {_hour(g['start'])} to "
+                    f"{_hour(g['end'])}" + (", through the newest hour read" if g.get("ongoing") else "")
+                    + ". A whole balancing authority rarely falls that far, so this reads as a probable gap in its "
+                    "reports and not as customers losing power. Blackout has not confirmed either. EIA-930 figures are "
+                    "preliminary and balancing authorities correct them within days. "
+                    f"Source: U.S. Energy Information Administration ({read})."),
+        "kind": "observation", "tier": "routine", "status": status, "msg_type": "new",
+        "human_review": "none", "us_person_data": "organizations", "status_class": "reported",
+        "product_category": "current", "data_as_of": g["end"], "published_at": generated,
+        "valid_until": valid_until, "countries": ["US"], "pmesii_pt": ["infrastructure"],
+        "ascope": ["structures"], "ie_aspect": ["physical"], "ncf": ["distribute_electricity"],
+        "requirement_ids": ["BO-PIR-10"], "method_version": METHOD,
+        "precision_class": "admin1" if geom else "none", "baseline_ref": EIA_BASELINE,
+        "visual": {"type": "map", "url": f"{SITE}/#power/eia-{b['id'].lower()}"},
+        "sources": [{**SRC_EIA, "accessed_at": generated}],
+    }
+    _rev21(props, f"blackout:us-demand:{b['id'].upper()}:gap", start=g.get("start"),
+           end=None if g.get("ongoing") else g.get("end"), precision="hour",
+           signal={"name": "demand reported in the hour against what the forecast implies", "value": w.get("demand"),
+                   "unit": "MW", "expected": w.get("expected"), "tail": "low", "baseline_n": b.get("range_hours")},
+           basis="location")
+    return {"type": "Feature", "geometry": geom, "properties": props}
+
+
 def _eia_features(snapshot: dict, generated: str, valid_until: str, status: str) -> list[dict]:
     """US balancing authorities whose demand ran far under what their own forecast implies (BO-IND-16), reported."""
     e = snapshot.get("eia")
@@ -1662,6 +1756,8 @@ def _eia_features(snapshot: dict, generated: str, valid_until: str, status: str)
     out = []
     read = _day((e.get("read_at") or generated)[:10])
     for b in e.get("bas") or []:
+        if b.get("gap"):
+            out.append(_eia_gap_feature(b, read, generated, valid_until, status))
         if b.get("state") != "low":
             continue
         r, w = b["run"], b["run"]["worst"]
@@ -1928,7 +2024,8 @@ def build_feed(snapshot: dict) -> dict:
 
     # 2. Country connectivity outages (BO-WP-1)
     judged_ccs = set()
-    folded = telescope_fold(outages)
+    # A dip that Radar or NetBlocks also reports is its country's own, so it is never folded into the telescope note.
+    folded = telescope_fold([o for o in outages if not reported_down(snapshot, o)])
     for o in outages:
         cc = o["country"]
         ind_id = o.get("indicator_id")
@@ -1953,9 +2050,19 @@ def build_feed(snapshot: dict) -> dict:
         if o.get("baseline_zscore") is not None:
             summary += f" z-score {o['baseline_zscore']} against the same 7 days."
         if ind_id == "BO-IND-4":
-            # One signal dropped while BGP held: recorded as a measurement that supports the artefact hypothesis.
+            # One signal dropped while BGP held. Alone it supports the artefact hypothesis; when Radar or NetBlocks
+            # reports the country in the same hours it bears on neither, as a power failure looks the same (Cote
+            # d'Ivoire 23 Nov, French Polynesia 3 Dec and Paraguay 9 Dec 2026).
             hyp_id = "BO-H-1C"
-            summary += " BGP held steady, so this reads as a single-source dip (BO-IND-4), not a confirmed outage."
+            by = reported_down(snapshot, o)
+            if by:
+                direction = "neutral"
+                summary += (f" BGP held steady (BO-IND-4), and {' and '.join(by)} report{'s' if len(by) == 1 else ''} lost "
+                            "connectivity in this country within 24 hours, so this reading alone doesn't tell a measurement "
+                            "fault from a real outage. A power failure is one possible cause: it takes users offline while "
+                            "their networks' routes stay announced.")
+            else:
+                summary += " BGP held steady, so this reads as a single-source dip (BO-IND-4), not a confirmed outage."
         elif corridor:
             # Neighbours on the same cables dropped too, or a suite tip sits near the corridor: the corridor item
             # weighs a cable fault (BO-H-2A); this country's drop is recorded as a measurement, not a shutdown call.
@@ -2042,6 +2149,8 @@ def build_feed(snapshot: dict) -> dict:
 
     if folded:
         features.append(_telescope_feature(folded, generated, valid_until, status))
+    runs = (snapshot.get("collection") or {}).get("ioda") or {}
+    features += [_burst_feature(b, generated, valid_until, status) for b in runs.get("bursts") or []]
 
     # 2b. Outages inside one region of a country (BO-IND-23): no map point, as IODA gives no region coordinates.
     features += _region_features(snapshot, generated, valid_until, status)
