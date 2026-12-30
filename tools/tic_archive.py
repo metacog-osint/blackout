@@ -569,9 +569,6 @@ class Archive:
                     continue
                 tmp = work / f"part{i}.tar.gz"
                 write_tar(g, tmp)
-                for f in g:             # the staged copies are in the tar now; free the disk
-                    if "_data" not in f:
-                        f["_src"].unlink(missing_ok=True)
                 name = f"{stamp}-{sha256_file(tmp)[:12]}.tar.gz"
                 if name in assets:
                     raise ArchiveError(f"asset {name} already exists in {tag}")
@@ -663,7 +660,7 @@ class Archive:
                             digest = hashlib.sha256(data).hexdigest()
                             for out, sha in outs:
                                 if digest != sha:
-                                    bad.append(f"sha256 mismatch: member {ti.name} of {asset}")
+                                    bad.append(f"sha256 mismatch for a member of {asset} (member {ti.name})")
                                     continue
                                 out.parent.mkdir(parents=True, exist_ok=True)
                                 out.write_bytes(data)
