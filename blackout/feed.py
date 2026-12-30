@@ -2062,7 +2062,7 @@ def build_feed(snapshot: dict) -> dict:
                             "fault from a real outage. A power failure is one possible cause: it takes users offline while "
                             "their networks' routes stay announced.")
             else:
-                summary += " BGP held steady, so this reads as a single-source dip (BO-IND-4), not a confirmed outage."
+                summary += " BGP held steady, so this reads as a single-signal dip (BO-IND-4), not a confirmed outage."
         elif corridor:
             # Neighbours on the same cables dropped too, or a suite tip sits near the corridor: the corridor item
             # weighs a cable fault (BO-H-2A); this country's drop is recorded as a measurement, not a shutdown call.

@@ -80,6 +80,7 @@
   </div>
   <p class="tic-reading" id="reading" aria-live="polite"></p>
   <p class="as-of muted" id="as-of"></p>
+  <p class="as-of muted" id="record"></p>
 
   <div class="tabs" role="tablist" aria-label="Blackout views" id="views">
     <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Overview</button>
@@ -114,7 +115,7 @@
           <label><input type="checkbox" data-layer="power" checked><span class="sw sw-power" aria-hidden="true"></span>Power</label>
           <label><input type="checkbox" data-layer="routing" checked><span class="sw sw-routing" aria-hidden="true"></span>Routing (BGP)</label>
           <label><input type="checkbox" data-layer="corridors" checked><span class="sw sw-corr" aria-hidden="true"></span>Cable corridors (schematic)</label>
-          <label><input type="checkbox" data-layer="tips" checked><span class="sw sw-tip" aria-hidden="true"></span>Suite tips</label>
+          <label><input type="checkbox" data-layer="tips" checked><span class="sw sw-tip" aria-hidden="true"></span>Tips from other sites</label>
         </fieldset>
         </details>
       </div>
@@ -149,7 +150,8 @@
   <section class="panel" role="tabpanel" id="panel-outages" aria-labelledby="tab-outages" tabindex="0" hidden>
     <section class="card" aria-labelledby="out-h">
       <h2 id="out-h" class="card-h">Outages measured by IODA</h2>
-      <p class="one">Countries where an IODA signal fell 25% or more for at least 30 minutes; a dip in probing or darknet alone while BGP held is marked single-source.</p>
+      <p class="one">Countries where an IODA signal fell 25% or more for at least 30 minutes; a dip in probing or darknet alone while BGP held is marked a single-signal dip.</p>
+      <p class="line muted" id="outage-count"></p>
       <details class="how"><summary>How this is measured</summary>
         <p>Median during the event against the median of the same hours of the 7 days before it, per IODA signal
           (BGP, active probing, darknet). A signal whose baseline median is under 20 (too few counts to measure a drop
@@ -367,7 +369,7 @@
   <section class="panel" role="tabpanel" id="panel-cables" aria-labelledby="tab-cables" tabindex="0" hidden>
     <section class="card" aria-labelledby="corr-h">
       <h2 id="corr-h" class="card-h">Cable corridor alerts</h2>
-      <p class="one">Countries served by the same submarine cable corridor dropping together, or a drop near a suite tip.</p>
+      <p class="one">Countries served by the same submarine cable corridor dropping together, or a drop near a tip from another of the company's sites.</p>
       <details class="how"><summary>How this is measured</summary>
         <p>Warning problem <code>BO-WP-2</code>: triggered when &ge;2 countries sharing a submarine corridor drop
           &ge;20% within 2 hours of each other (<code>BO-IND-2</code>), or when a drop co-occurs with a
@@ -390,7 +392,7 @@
     </section>
 
     <section class="card" aria-labelledby="tips-h">
-      <h2 id="tips-h" class="card-h">Suite tips</h2>
+      <h2 id="tips-h" class="card-h">Tips from the company's other sites</h2>
       <p class="one">Earthquakes and volcanoes from Elements, ships that went dark or slowed near a subsea line from Wake, and attacks on telecom carriers from Vigil.</p>
       <details class="how"><summary>How this is measured</summary>
         <p>Interests <code>BO-INT-1</code> (earthquakes, volcanoes), <code>BO-INT-2</code> (ships near subsea lines)
@@ -615,6 +617,10 @@
         power or physical fault (<code>BO-H-1B</code>) as well as a shutdown. Provider items are the providers' own reports; Blackout never assesses
         their cause. Each item's doctrine detail (confidence, likelihood, competing hypotheses and how to tell them
         apart, National Critical Functions and sources) opens on the item itself.</p>
+      <p>Each item carries a label that says how far it is checked. <strong>Measured</strong> is Blackout's own reading
+        of a source's data. <strong>Reported by</strong> names a source whose own words are repeated and not checked here.
+        <strong>Official record</strong> is a government agency's or the IAEA's own notice. <strong>Unconfirmed</strong>
+        marks counts of public posts and headlines.</p>
       <p>Collected about every 4 hours. A source that fails publishes nothing and is named beside
         the time stamp, or in a red "Incomplete collection" notice when it is IODA, OONI or Cloudflare Radar; nothing
         is filled in from another source. Times are stored in UTC and shown
@@ -796,7 +802,8 @@
     <a href="feeds/feed.xml">Subscribe (Atom)</a>
     <a href="data/feed.geojson">Feed (GeoJSON)</a>
     <a href="data/snapshot.json">Snapshot (JSON)</a>
-    <a href="https://github.com/metacog-osint/blackout">Source code</a></nav>
+    <a href="https://github.com/metacog-osint/blackout">Source code</a>
+    <a href="https://theintelligence.company/glossary/">Glossary</a></nav>
 </footer>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "b57ed2949a6842e5a45837b0b6f8aef2", "spa": false}'></script>
 </body>
