@@ -21,9 +21,21 @@ EVENTS = json.loads((FX / "events.json").read_text(encoding="utf-8"))
 NOW = trends._epoch(MANIFEST["now"])
 STEP = 600
 RECORDED = {url: json.loads(gzip.decompress((FX / name).read_bytes())) for name, url in MANIFEST["files"].items()}
+OLDER = {url: json.loads(gzip.decompress((FX / name).read_bytes()))   # for the events of tests/fixtures/trends
+         for name, url in MANIFEST["older"]["files"].items()}
 POINTS: dict[str, dict[int, float | None]] = {}
-for _url, _body in RECORDED.items():
+for _url, _body in {**OLDER, **RECORDED}.items():
     POINTS.setdefault(_url.split("/country/")[1][:2], {}).update(dict(trends._points(_body, "ping-slash24")[0]))
+
+
+def recorded_signal(url: str) -> dict:
+    """IODA's recorded readings between the two times an address asks for. OSError when they were not recorded."""
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+    lo, hi, cc = int(q["from"][0]), int(q["until"][0]), url.split("/country/")[1][:2]
+    ts = [t for t in sorted(POINTS.get(cc, {})) if lo <= t < hi]
+    if q["datasource"] != ["ping-slash24"] or len(ts) < (hi - lo) // STEP - 1:
+        raise OSError("not recorded")
+    return {"data": [[{"datasource": "ping-slash24", "from": ts[0], "step": STEP, "values": [POINTS[cc][t] for t in ts]}]]}
 
 
 def at(text: str) -> int:
@@ -39,13 +51,9 @@ def cut(now=NOW, previous=None, fetch=None):
     """(hours counted by country, notes by country, unread, addresses asked)."""
     asked = []
 
-    def recorded(url):   # the recorded readings between the two times asked for
+    def recorded(url):
         asked.append(url)
-        q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
-        lo, hi, cc = int(q["from"][0]), int(q["until"][0]), url.split("/country/")[1][:2]
-        ts = [t for t in sorted(POINTS[cc]) if lo <= t < hi]
-        return {"data": [[{"datasource": "ping-slash24", "from": ts[0], "step": STEP,
-                           "values": [POINTS[cc][t] for t in ts]}]]}
+        return recorded_signal(url)
 
     kept, notes = trends.cut_long_probing(events_at(now), fetch or recorded, now, previous, clock=lambda: 0.0)
     return ({e["location"][-2:]: round(e["duration"] / 3600, 1) for e in kept},
@@ -68,6 +76,18 @@ class LongProbing(unittest.TestCase):
         self.assertEqual({cc for cc, n in notes.items() if n["counted_to"]}, {"GU", "MK", "PF"})
         self.assertEqual(unread, 0)
         self.assertEqual(set(asked), set(RECORDED))   # the addresses the recorder read, none over 27 days
+
+    def test_the_older_events(self):
+        # Cape Verde's event of 21 Sep lasted 26 days, and no daily median was more than 12% under the earlier level.
+        # Tunisia's event of 29 Sep was low to its end.
+        rows = [e for e in json.loads(gzip.decompress((ROOT / MANIFEST["older"]["events"]).read_bytes()))["data"]
+                if e["datasource"] == "ping-slash24" and e["location"] in ("country/CV", "country/TN")]
+        now = trends._epoch(MANIFEST["older"]["now"])
+        kept, notes = trends.cut_long_probing(rows, OLDER.__getitem__, now, clock=lambda: 0.0)
+        self.assertEqual([(n["country"], n["last_low_day"]) for n in notes["ioda_long_events"]],
+                         [("CV", None), ("TN", "2026-10-13")])
+        self.assertEqual([(e["location"], e["duration"]) for e in kept if e["duration"] >= trends.LONG_PROBING_S],
+                         [("country/TN", 14 * 86400)])
 
     def test_the_next_run_reads_only_the_days_since(self):
         then = at("2026-12-20 06:00")
