@@ -1,0 +1,39 @@
+name: outage-replay
+# Replays the country outage rule over past days (tools/outage_replay.py). Started by hand only. It reads IODA's public
+# API one request at a time, holds no secret, writes nothing to the repository and deploys nothing. The answers read so
+# far are kept in the Actions cache, so a run that stops can be started again.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: outage-replay
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - uses: actions/cache/restore@v6
+        with:
+          path: replay-cache
+          key: outage-replay-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: outage-replay-
+      - name: Replay
+        run: timeout 330m python tools/outage_replay.py run --cache replay-cache --out outage-detector-evaluation.json
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: replay-cache
+          key: outage-replay-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Tables
+        run: python tools/outage_replay.py report outage-detector-evaluation.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: outage-detector-evaluation
+          path: outage-detector-evaluation.json
