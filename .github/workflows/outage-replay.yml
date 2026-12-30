@@ -25,7 +25,9 @@ jobs:
           key: outage-replay-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: outage-replay-
       - name: Replay
-        run: timeout 330m python tools/outage_replay.py run --cache replay-cache --out outage-detector-evaluation.json
+        run: timeout 270m python tools/outage_replay.py run --cache replay-cache --out outage-detector-evaluation.json
+      - name: The first count again
+        run: timeout 60m python tools/outage_replay.py run --own-steps --cache replay-cache --out first-count.json
       - uses: actions/cache/save@v6
         if: always()
         with:
@@ -36,4 +38,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: outage-detector-evaluation
-          path: outage-detector-evaluation.json
+          path: |
+            outage-detector-evaluation.json
+            first-count.json

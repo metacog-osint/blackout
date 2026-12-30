@@ -1,7 +1,8 @@
 # How often the country outage rule is right
 
-On 30 December 2026 this page holds the counting rule. The count has not been run. The tables will be added below
-by a later change, and the rule will stay as it is here.
+This page held the counting rule before anything was counted. A first count on 30 December 2026 had a fault in how it
+read the signals. The fault and its correction are described below. The corrected count has not been run yet, and the
+counting rule stays as it was.
 
 ## The question
 Blackout shows a country as having an outage when IODA's signals meet indicator BO-IND-1. It shows a dip when one
@@ -58,12 +59,30 @@ The episodes counted in points 6 and 7 began from 21 September to 26 December 20
 - The present rule was changed after faults seen on 9, 10 and 15 December 2026, so those days are no independent test.
 - Government shutdowns listed by Access Now are left out, because the list states no licence.
 
+## The first count and its correction
+The [first count](https://github.com/metacog-osint/blackout/actions/runs/52748524411) was made on 30 December 2026. It
+showed 2 of the 11 nationwide outages as an outage and 6 as a dip. It also showed 51 of the 262 NetBlocks reports as an
+outage. It gave 29 outage episodes, and 19 of them had no report from another source.
+
+The replay was then compared with the readings in the site's own log, `history/log`, and the two did not agree on short
+falls. IODA keeps a point every 5 or 10 minutes. It sends the site one mean for each half hour, and the replay had read
+the points themselves. For Sierra Leone on 19 December the site had read a BGP fall of 19.8% and showed an outage, while
+the replay read no BGP fall and showed a dip. For Paraguay on 9 December the site had read a BGP fall of 24.8% and the
+replay 5.1%.
+
+The replay now takes the mean of IODA's points in each half hour, as IODA does. The recorded answers in
+`tests/fixtures` confirm the steps, and the counting rule above has not changed. Three things are added that change no
+count:
+- The replay's readings are compared with every reading in the log that belongs to a scheduled run.
+- Each report shows the signals on which IODA lists an event in its window.
+- Each nationwide outage shows the largest fall of BGP and of active probing in one half hour.
+
 ## Results
-Not counted yet.
+The corrected count has not been run yet.
 
 ## Run it again
 ```
 python tools/outage_replay.py run --cache DIR --out outage-detector-evaluation.json
 python tools/outage_replay.py report outage-detector-evaluation.json
 ```
-The workflow `outage-replay` runs both by hand on GitHub.
+With `--own-steps`, `run` repeats the first count. The workflow `outage-replay` runs all of this by hand on GitHub.

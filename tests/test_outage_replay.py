@@ -1,7 +1,9 @@
 """tools/outage_replay.py: the counting rule of docs/outage-detector-evaluation.md, on made-up signals."""
 from __future__ import annotations
 
+import gzip
 import importlib.util
+import json
 import sys
 import tempfile
 import unittest
@@ -107,6 +109,99 @@ class Replay(unittest.TestCase):
             store.signals("BO", D0, D0 + 1)
 
 
+class SiteSteps(unittest.TestCase):
+    """The replay must read what the site reads. The first count read 5-minute points, and on 9 and 19 Dec 2026 that gave a
+    BGP fall of 5.1% and 0% where the site had published 24.8% and 19.8%."""
+
+    def test_the_steps_of_every_recorded_answer(self):
+        n = 0
+        for path in sorted((ROOT / "tests" / "fixtures").glob("ioda_*.json")):
+            for answer in json.loads(path.read_text(encoding="utf-8"))["responses"].values():
+                asked = answer.get("requestParameters") or {}
+                for s in rp.ioda._series(answer):
+                    if "values" not in s:
+                        continue
+                    lo, hi, own = int(asked["from"]), int(asked["until"]), s["nativeStep"]
+                    frm = -(-lo // own) * own
+                    got = rp.site_steps([{"from": frm, "step": own, "values": [1] * -(-(hi - frm) // own)}], lo, hi,
+                                        int(asked["maxPoints"]))[0]
+                    self.assertEqual((got["from"], got["step"], len(got["values"])), (s["from"], s["step"], len(s["values"])))
+                    n += 1
+        self.assertEqual(n, 134)
+
+    def test_a_step_is_the_mean_of_the_points_read_so_far(self):
+        s = {"datasource": "bgp", "from": D0, "step": 300, "values": [6, 6, 6, 0, None, 0, 9, 3]}
+        lo, hi = D0 - 7 * DAY, D0 + 40 * 60  # the last half hour has been read for 10 minutes
+        got = rp.site_steps([s], lo, hi, 600)[0]
+        self.assertEqual((got["from"], got["step"], got["values"][:336]), (lo, 1800, [None] * 336))
+        self.assertEqual(got["values"][336:], [3.6, 6.0])
+        self.assertEqual(rp.site_steps([s], D0 - 13 * DAY, hi, 600)[0]["step"], 3600)
+
+    def test_a_short_fall_is_read_as_the_site_reads_it(self):
+        """BGP is down for the last 10 of an event's 30 minutes: the median of its 5-minute points shows no fall, and the
+        site's one step, 20 minutes long, shows a quarter."""
+        s = D0 + 8 * H + 20 * 60
+
+        def get(url):
+            u = urllib.parse.urlparse(url)
+            q = dict(urllib.parse.parse_qsl(u.query))
+            if u.path.endswith("/outages/events"):
+                return {"data": [{"location": "country/SL", "datasource": "ping-slash24", "start": s, "duration": 1800,
+                                  "score": 900.0}]}
+            lo, hi = int(q["from"]), int(q["until"])
+            down = {"bgp": (s + 1200, s + 1800, 50), "ping-slash24": (s, s + 1800, 50)}
+            return {"data": [[{"entityName": "SL", "datasource": ds, "from": lo, "step": 300, "values":
+                              [1000 - 10 * p * (a <= t < b) for t in range(lo, hi, 300)]} for ds, (a, b, p) in down.items()]]}
+        for own_steps, indicator, bgp in ((True, "ind4_run", 0.0), (False, "ind1_run", 25.0)):
+            seen: dict = {}
+            store = rp.Store(Path(tempfile.mkdtemp(dir=self.tmp.name)), get, pause=0)
+            eps, _ = rp.replay(store, [D0 + 9 * H + 45 * 60], own_steps=own_steps, readings=seen)
+            self.assertEqual((len(eps), bool(eps[0][indicator]), eps[0]["peak"]["bgp"]), (1, True, bgp))
+            self.assertEqual(seen[("SL", D0 + 9 * H + 45 * 60)]["drops"]["bgp"], bgp)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+
+class PublishedLog(unittest.TestCase):
+    def test_the_readings_in_the_log(self):
+        with gzip.open(ROOT / "history" / "log" / "2026" / "12" / "09.jsonl.gz", "rt", encoding="utf-8") as f:
+            got = [p for p in rp.published(json.loads(x) for x in f if '"blackout:outage:PY"' in x)]
+        self.assertEqual([(p["indicator"], p["drops"].get("bgp"), p["drops"]["ping-slash24"]) for p in got[:3]],
+                         [("BO-IND-4", 1.1, 49.6), ("BO-IND-1", 24.8, 70.9), ("BO-IND-4", 2.6, 59.7)])
+
+    def test_an_edit_gives_only_what_changed(self):
+        def row(change, at, key, **p):
+            return {"lane": "ioda-gatech", "subject_id": "blackout:outage:IL", "id": "x", "change": change, "at": at,
+                    key: {"properties": p} if key == "item" else p}
+        rows = [row("new", "2026-12-09T01:45:00Z", "item", indicator_id="BO-IND-4", data_as_of="2026-12-07T21:00:00Z",
+                    summary="Israel (IL): darknet down 80.6% (BGP no drop, active probing -1.5%, darknet -80.6%) over 28 h."),
+                row("edited", "2026-12-09T05:45:00Z", "fields", coverage_fraction=1.0),
+                row("edited", "2026-12-09T09:45:00Z", "fields", event_start="2026-12-08T09:46:00Z",
+                    summary="Israel (IL): darknet down 79.4% (BGP no drop, darknet -79.4%) over 24 h."),
+                row("ended", "2026-12-09T13:45:00Z", "item", summary="Israel (IL): (BGP no drop) over 24 h.")]
+        got = rp.published(rows)
+        self.assertEqual([(p["indicator"], rp.ioda._iso(p["start"]), p["drops"]) for p in got],
+                         [("BO-IND-4", "2026-12-07T21:00:00Z", {"bgp": 0.0, "ping-slash24": 1.5, "merit-nt": 80.6}),
+                          ("BO-IND-4", "2026-12-08T09:46:00Z", {"bgp": 0.0, "merit-nt": 79.4})])
+
+    def test_the_comparison(self):
+        run = D0 + 9 * H + 45 * 60
+
+        def pub(cc, at=run + 50, start=D0 + 8 * H, bgp=20.0):
+            return {"country": cc, "at": at, "start": start, "indicator": "BO-IND-1", "drops": {"bgp": bgp, "ping-slash24": 40.0}}
+        read = {(cc, run): {"start": D0 + 8 * H, "indicator": ind, "burst": False,
+                            "drops": {"bgp": bgp, "ping-slash24": 40.6, "merit-nt": None}}
+                for cc, ind, bgp in (("PY", "BO-IND-1", 20.0), ("SL", "BO-IND-4", 0.0))}
+        got = rp.against_published([pub("PY"), pub("SL"), pub("BO"), pub("PY", at=run + H), pub("PY", start=D0),
+                                    pub("PY", at=D0 - DAY)], read, [run, run + 4 * H])
+        self.assertEqual({k: got[k] for k in ("published", "off_schedule", "not_in_replay", "compared", "same_indicator")},
+                         {"published": 5, "off_schedule": 1, "not_in_replay": 2, "compared": 2, "same_indicator": 1})
+        self.assertEqual(got["within_1_point"], {"bgp": [1, 2], "ping-slash24": [2, 2], "merit-nt": [0, 0]})
+        self.assertEqual([r["country"] for r in got["rows"]], ["SL"])
+
+
 class Reports(unittest.TestCase):
     def test_the_reference_sets(self):
         radar = rp.radar_events(rp._jsonl("trends-days.jsonl"))
@@ -135,7 +230,25 @@ class Reports(unittest.TestCase):
         self.assertEqual((s["radar"]["nationwide"]["recall_pct"], s["radar"]["chance"]["reports"]), (33.3, 12))
         self.assertEqual((s["flags"]["outage"]["reported"], s["flags"]["outage"]["unreported"]), (2, 1))
         self.assertEqual(s["flags"]["dip"]["by_source"]["radar_outage"], 1)
-        self.assertIn("| Nationwide | 3 | 1 | 1 | 1 | 0 | 33.3% |", rp.report({"summary": s}))
+        for r in radar:
+            r.update(listed=["bgp"] if r["country"] == "PY" else [], deepest={"bgp": 41.5})
+        text = rp.report({"summary": s, "radar": radar})
+        self.assertIn("| Nationwide | 3 | 1 | 1 | 1 | 0 | 33.3% |", text)
+        self.assertIn("| Paraguay | 2026-10-20 | Weather | an outage | BGP | 41.5% | not read |", text)
+        self.assertIn("| Eswatini | 2026-10-20 | Weather | nothing | no signal | 41.5% | not read |", text)
+
+    def test_the_largest_fall_in_a_half_hour(self):
+        lo = D0 + 8 * H
+        with tempfile.TemporaryDirectory() as tmp:
+            store = rp.Store(Path(tmp), world([("PK", "bgp", lo + H, lo + 2 * H, 30)]), pause=0)
+            self.assertEqual(rp.deepest(store, "PK", lo, lo + 6 * H), {"bgp": 30.0, "ping-slash24": 0.0})
+            self.assertEqual(rp.listed(store.events(lo - DAY, lo + DAY), "PK", lo, lo + 6 * H), ["bgp"])
+            self.assertEqual(rp.listed(store.events(lo - DAY, lo + DAY), "PK", lo + 2 * H, lo + 6 * H), [])
+
+    def test_the_file_keeps_one_row_on_a_line(self):
+        doc = {"a": 1, "rows": [{"x": [1, 2]}, {"x": "é"}], "none": []}
+        self.assertEqual(json.loads(rp.dump(doc)), doc)
+        self.assertEqual(rp.dump(doc).count("\n"), 8)
 
     def test_the_wilson_interval(self):
         self.assertEqual(rp.wilson(5, 10), (23.7, 76.3))
