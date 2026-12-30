@@ -184,7 +184,9 @@
           estimates of users per network: a network is listed as dropping when its BGP or active probing is 15% or
           more under its 7-day median for an hour or longer (BO-IND-24), and a signal of fewer than 20 /24s is too
           thin to measure. Cities and other networks are not read, so an outage confined to one of them can be
-          missing here. NetBlocks and Cloudflare Radar, below, sometimes report those smaller outages.</p>
+          missing here. NetBlocks and Cloudflare Radar, below, sometimes report those smaller outages. A nationwide
+          outage can be missing too, above all a power failure:
+          <a href="#method/accuracy">how often this rule is right</a>.</p>
       </details>
       <div id="outage-list" class="rows" data-tic-fold></div>
       <h3 id="region-h" class="card-h">Region outages (IODA)</h3>
@@ -625,6 +627,23 @@
         the time stamp, or in a red "Incomplete collection" notice when it is IODA, OONI or Cloudflare Radar; nothing
         is filled in from another source. Times are stored in UTC and shown
         in your time zone (change it with the Time button).</p>
+    </section>
+
+    <section class="card" aria-labelledby="m-acc-h" data-keys="accuracy" data-tab="method">
+      <h2 id="m-acc-h" class="card-h">How often the country outage rule is right</h2>
+      <p>The rule that shows a country as having an outage was replayed over 21 September to 26 December 2026 and
+        compared with what other sources reported. Cloudflare Radar reported 11 nationwide outages in that time. The
+        rule showed 2 of them as an outage, 6 only as a dip in one signal, and 3 not at all. NetBlocks posted 262
+        reports on whole countries since April 2023, and the rule showed 54 of them as an outage. It showed 19 of the 25
+        reports of shutdowns for exams, and 3 of the 78 that name a power failure. A country that is missing from the
+        Outages tab may still have an outage.</p>
+      <p>The rule showed 30 outages in the period, about 2 a week, and no source in this count had reported 20 of them.
+        Those may be false flags, or outages that passed without a public report. Nobody has checked them one by one.
+        The rule misses most power failures because homes go offline while the networks' routes stay announced, and it
+        measures only what IODA lists. The counting rule was published before the first count. <a
+        href="https://github.com/metacog-osint/blackout/blob/main/docs/outage-detector-evaluation.md" rel="noopener">The
+        rule, every count and the limits</a>.</p>
+      <p class="credits">Signals: IODA, Georgia Tech. Outages: Cloudflare Radar (CC BY-NC 4.0). Reports: NetBlocks.</p>
     </section>
 
     <section class="card" aria-labelledby="m-satdrop-h">

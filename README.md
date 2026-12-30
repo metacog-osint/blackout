@@ -10,7 +10,8 @@ reads public sources about every four hours and publishes a map, a dated reading
 **How it is checked**
 - The [tests](tests) replay recorded answers from the sources. They run on every pull request and before each deploy.
 - `python tools/blackout.py check` holds every item in the feed to the feed contract before it is published.
-- Two studies test the method against past data: how often outages coincide with
+- Three studies test the method against past data: how often the [country outage
+  rule](docs/outage-detector-evaluation.md) shows an outage that other sources reported, how often outages coincide with
   [space weather](docs/space-weather-base-rate.md) by chance, and a [replay of the satellite traffic
   rule](docs/satcom-replay-2026-11.md).
 - The [method](doctrine/method.md) gives every rule and its threshold.

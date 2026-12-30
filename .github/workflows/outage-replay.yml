@@ -4,6 +4,10 @@ name: outage-replay
 # far are kept in the Actions cache, so a run that stops can be started again.
 on:
   workflow_dispatch:
+    inputs:
+      trace:
+        description: 'Also print what each run read for a country: "PY 2026-12-09 2026-12-12", more after a semicolon'
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -25,7 +29,18 @@ jobs:
           key: outage-replay-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: outage-replay-
       - name: Replay
-        run: timeout 330m python tools/outage_replay.py run --cache replay-cache --out outage-detector-evaluation.json
+        run: timeout 270m python tools/outage_replay.py run --cache replay-cache --out outage-detector-evaluation.json
+      - name: The first count again
+        run: timeout 60m python tools/outage_replay.py run --own-steps --cache replay-cache --out first-count.json
+      - name: Trace
+        if: inputs.trace != ''
+        env:
+          TRACE: ${{ inputs.trace }}
+        run: |
+          echo "$TRACE" | tr ';' '\n' | while read -r country first last; do
+            echo "== $country $first $last"
+            python tools/outage_replay.py trace --cache replay-cache "$country" "$first" "$last"
+          done
       - uses: actions/cache/save@v6
         if: always()
         with:
@@ -36,4 +51,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: outage-detector-evaluation
-          path: outage-detector-evaluation.json
+          path: |
+            outage-detector-evaluation.json
+            first-count.json
