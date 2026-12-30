@@ -115,6 +115,22 @@ def gunzip_sha256(f: dict) -> str | None:
     return h.hexdigest()
 
 
+def stage(f: dict, dest: Path) -> None:
+    """Copy a file and describe the copy: a running program may rewrite a file after the scan hashed it, so the
+    bytes that are stored are the ones hashed here. Sets sha256, bytes, content_sha256 and _src from the copy."""
+    h, size = hashlib.sha256(), 0
+    with open(f["_src"], "rb") as src, open(dest, "wb") as out:
+        for b in iter(lambda: src.read(1 << 20), b""):
+            h.update(b)
+            size += len(b)
+            out.write(b)
+    f.update(sha256=h.hexdigest(), bytes=size, _src=dest)
+    f.pop("content_sha256", None)
+    c = gunzip_sha256(f)
+    if c:
+        f["content_sha256"] = c
+
+
 def content_key(f: dict) -> str:
     """The key a file is matched on: its uncompressed sha256 for a .gz file, else the sha256 of its bytes."""
     return f.get("content_sha256") or f["sha256"]
@@ -522,10 +538,17 @@ class Archive:
                 by_bytes.setdefault(p["sha256"], loc)
                 if p.get("content_sha256"):
                     by_gz.setdefault(p["content_sha256"], loc)
-            new = []
-            for f in files:
+            def stored(f):
                 c = f.get("content_sha256")
-                loc = (by_gz.get(c) if c else None) or by_bytes.get(f["sha256"])
+                return (by_gz.get(c) if c else None) or by_bytes.get(f["sha256"])
+
+            new = []
+            for i, f in enumerate(files):
+                loc = stored(f)
+                if loc is None and "_data" not in f and not dry_run:
+                    stage(f, work / f"file{i}")
+                    loc = stored(f)          # the file may have changed back to something already stored
+                c = f.get("content_sha256")
                 if loc is None:                  # content not stored yet (a repeat in this snapshot is stored once)
                     f["member"] = f"{f['sha256'][:2]}/{f['sha256']}"
                     loc = {"release": None, "asset": None, "member": f["member"], "sha256": f["sha256"],
@@ -554,6 +577,7 @@ class Archive:
                 uploads.append(final)
                 for f in g:
                     f["_loc"].update(release=tag, asset=name)
+            snap = snapshot_hash(files)      # again: staging may have found newer bytes than the scan did
             doc = {"schema": SCHEMA, "program": self.program, "lane": self.lane, "stamp": stamp,
                    "snapshot_sha256": snap, "file_count": len(files),
                    "bytes": sum(f["_loc"]["bytes"] for f in files),      # the stored members: what restore writes
@@ -622,6 +646,7 @@ class Archive:
                     raise ArchiveError(f"refusing a path outside {dest}")
                 members = wanted.setdefault((f["release"], f["asset"]), {})
                 members.setdefault(f["member"], []).append((out, f["sha256"]))
+            bad = []                 # asset names and member hashes only: paths are never printed
             for (release, asset), members in wanted.items():
                 left = dict(members)
                 try:
@@ -635,15 +660,20 @@ class Archive:
                             digest = hashlib.sha256(data).hexdigest()
                             for out, sha in outs:
                                 if digest != sha:
-                                    raise ArchiveError(f"sha256 mismatch for a member of {asset}")
+                                    bad.append(f"sha256 mismatch for a member of {asset} (member {ti.name})")
+                                    continue
                                 out.parent.mkdir(parents=True, exist_ok=True)
                                 out.write_bytes(data)
                             if not left:
                                 break
-                except (tarfile.TarError, EOFError, zlib.error) as e:   # a truncated or corrupt stream
-                    raise ArchiveError(f"cannot read {asset}: {e}") from e
+                except (tarfile.TarError, EOFError, zlib.error, ArchiveError) as e:   # truncated, corrupt or gone
+                    bad.append(f"cannot read {asset}: {e}")
+                    continue
                 if left:
-                    raise ArchiveError(f"{len(left)} member(s) missing from {asset}")
+                    bad.append(f"{len(left)} member(s) missing from {asset}")
+        if bad:
+            raise ArchiveError(f"snapshot {doc['stamp']} restored in part, every good file is written; "
+                               f"{len(bad)} problem(s): " + "; ".join(bad))
         log(f"restored snapshot {doc['stamp']} of {self.prefix}*: {len(doc['files'])} files")
         return doc
 
