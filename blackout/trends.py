@@ -717,7 +717,7 @@ def build(ioda_events: list[dict] | None, radar_outages: list[dict] | None, rada
                    "with no post is not a day with no disruption. Null means the source was not read."),
         "exposure_basis": itu.EXPOSURE_BASIS,
         "exposure_source": f"{itu.SOURCE}; {itu.LICENCE}",
-        "sources": ["Georgia Tech IODA (credited; IODA states no data licence)",
+        "sources": [f"Georgia Tech IODA ({ioda.LICENCE.rstrip('.')})",
                     "Cloudflare Radar, CC BY-NC 4.0",
                     "NetBlocks, its public Bluesky posts (counts and levels only; copyright NetBlocks, credited)"],
         "totals": totals,

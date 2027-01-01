@@ -10,7 +10,8 @@ Third-party and shared files in this repository keep their own licences:
 - site_src/vendor/maplibre-gl/   MapLibre GL JS 6.14.0, BSD 3-Clause (site_src/vendor/maplibre-gl/LICENSE.txt)
 - tests/fixtures/      Responses recorded from third-party services, kept only to test the parsers; they keep
   their publishers' terms (each folder's MANIFEST.json states the source and any cut):
-  IODA (Internet Intelligence Lab, Georgia Tech; no data licence stated, credited);
+  IODA (Internet Intelligence Lab, Georgia Tech), credited. It states no data licence, and its API answers carry the
+  notice 'This data is Copyright (c) 2021-2026 Georgia Tech Research Corporation. All Rights Reserved.';
   Cloudflare Radar, CC BY-NC 4.0 (radar/, satcom/, trends/);
   Citizen Lab test lists, CC BY-NC-SA 4.0 (citizenlab/, unchanged copies);
   IAEA, reused with acknowledgement of the IAEA as the source, no endorsement implied (iaea/);
