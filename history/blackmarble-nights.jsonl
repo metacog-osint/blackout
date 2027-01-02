@@ -1306,3 +1306,7 @@
 {"city":"tehran","date":"2027-01-01","mean":11.509,"clear":0.16,"pixels":11328,"product":"VJ146A2_NRT"}
 {"city":"tripoli","date":"2027-01-01","mean":0.302,"clear":0.007,"pixels":11040,"product":"VJ146A2_NRT"}
 {"city":"yangon","date":"2027-01-01","mean":6.729,"clear":0.835,"pixels":9600,"product":"VJ146A2_NRT"}
+{"city":"dnipro","date":"2027-01-01","mean":null,"clear":0.0,"pixels":13920,"product":"VJ146A2_NRT"}
+{"city":"kharkiv","date":"2027-01-01","mean":null,"clear":0.0,"pixels":14400,"product":"VJ146A2_NRT"}
+{"city":"odesa","date":"2027-01-01","mean":null,"clear":0.0,"pixels":13440,"product":"VJ146A2_NRT"}
+{"city":"zaporizhzhia","date":"2027-01-01","mean":null,"clear":0.0,"pixels":13728,"product":"VJ146A2_NRT"}
