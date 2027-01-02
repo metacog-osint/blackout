@@ -1293,3 +1293,16 @@
 {"city":"port-au-prince","date":"2027-01-01","mean":0.688,"clear":0.34,"pixels":9696,"product":"VJ146A2_NRT"}
 {"city":"san-juan","date":"2027-01-01","mean":11.688,"clear":0.989,"pixels":9792,"product":"VJ146A2_NRT"}
 {"city":"sanaa","date":"2027-01-01","mean":0.845,"clear":0.961,"pixels":9504,"product":"VJ146A2_NRT"}
+{"city":"baghdad","date":"2027-01-01","mean":47.375,"clear":0.998,"pixels":11040,"product":"VJ146A2_NRT"}
+{"city":"beirut","date":"2027-01-01","mean":10.249,"clear":0.756,"pixels":11136,"product":"VJ146A2_NRT"}
+{"city":"belgorod","date":"2027-01-01","mean":null,"clear":0.0,"pixels":14496,"product":"VJ146A2_NRT"}
+{"city":"damascus","date":"2027-01-01","mean":9.031,"clear":1.0,"pixels":11040,"product":"VJ146A2_NRT"}
+{"city":"gaza","date":"2027-01-01","mean":10.116,"clear":0.888,"pixels":10848,"product":"VJ146A2_NRT"}
+{"city":"kabul","date":"2027-01-01","mean":null,"clear":0.0,"pixels":11136,"product":"VJ146A2_NRT"}
+{"city":"khartoum","date":"2027-01-01","mean":11.954,"clear":0.926,"pixels":9600,"product":"VJ146A2_NRT"}
+{"city":"kyiv","date":"2027-01-01","mean":0.178,"clear":0.004,"pixels":14400,"product":"VJ146A2_NRT"}
+{"city":"lviv","date":"2027-01-01","mean":0.829,"clear":0.003,"pixels":14304,"product":"VJ146A2_NRT"}
+{"city":"port-sudan","date":"2027-01-01","mean":1.691,"clear":0.95,"pixels":9792,"product":"VJ146A2_NRT"}
+{"city":"tehran","date":"2027-01-01","mean":11.509,"clear":0.16,"pixels":11328,"product":"VJ146A2_NRT"}
+{"city":"tripoli","date":"2027-01-01","mean":0.302,"clear":0.007,"pixels":11040,"product":"VJ146A2_NRT"}
+{"city":"yangon","date":"2027-01-01","mean":6.729,"clear":0.835,"pixels":9600,"product":"VJ146A2_NRT"}
